@@ -47,7 +47,15 @@ if __name__ == "__main__":
     parser.add_argument("check", choices=("host", "runner", "sdk", "bundle"))
     check = parser.parse_args().check
     if check == "bundle":
-        verify_bundle(root / "build/Release/Orbit.app", minimum)
+        app = root / "build/Release/Orbit.app"
+        verify_bundle(app, minimum)
+        if (root / "Resources/Orbit.icon").exists():
+            info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+            if not (app / "Contents/Resources/Assets.car").is_file() or not (
+                info.get("CFBundleIconName") == "Orbit" or info.get("CFBundleIconFile")
+            ):
+                sys.exit("Xcode did not compile Resources/Orbit.icon into the application")
+            print("Verified compiled Orbit icon and bundle metadata")
     elif check == "sdk":
         sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True).strip()
         if version(sdk) < version(minimum):

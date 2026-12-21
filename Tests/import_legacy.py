@@ -37,7 +37,8 @@ with TemporaryDirectory(dir=root / "build") as temp:
     }))
     import_profile(library)
     refused(library)
-    assert (profile / "Chromium/Default/Cookies").read_bytes() == (old / "Default/Cookies").read_bytes()
+    assert not (profile / "Chromium").exists() and not (profile / "WebData").exists()
+    assert (old / "Default/Cookies").read_bytes() == b"fixture"
     assert json.loads((profile / "State/bookmarks.json").read_text()) == sites
     assert json.loads((profile / "State/session.json").read_text())["tabs"] == sites
     assert json.loads((profile / "State/appearance.json").read_text()) == 1

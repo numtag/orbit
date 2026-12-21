@@ -110,6 +110,8 @@ def launch(port, marker, **options):
     except subprocess.TimeoutExpired:
         sys.exit(f"Timed out waiting for {marker} and shutdown")
     print(output)
+    if "--test-host" in sys.argv and "Removed isolated Orbit test key" not in output.splitlines():
+        sys.exit("Chromium did not use the isolated Orbit Keychain identity")
     if marker not in output.splitlines():
         sys.exit(f"Missing {marker}. Check the logs and close other instances of Orbit.")
 

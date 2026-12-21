@@ -3,7 +3,6 @@ from pathlib import Path
 import json
 import os
 import plistlib
-import shutil
 import sys
 
 
@@ -25,8 +24,8 @@ def import_profile(library):
             data[key] = json.loads(settings[key])
     if "OrbitAppearance" in settings:
         data["appearance"] = settings["OrbitAppearance"]
-    if not data and not old.is_dir():
-        sys.exit("No previous Orbit profile found.")
+    if not data:
+        sys.exit("No Orbit library settings found. Older Chromium storage uses a different key.")
 
     # Never merge profiles or remove the user's originals.
     destination.mkdir(mode=0o700)
@@ -34,8 +33,6 @@ def import_profile(library):
     state.mkdir(mode=0o700)
     for key, value in data.items():
         (state / (key + ".json")).write_text(json.dumps(value), encoding="utf-8")
-    if old.is_dir():
-        shutil.copytree(old, destination / "Chromium", symlinks=True)
     print(f"Copied previous Orbit data to {destination}. Originals are unchanged.")
 
 

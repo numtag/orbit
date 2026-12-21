@@ -1,4 +1,7 @@
 import AppKit
+#if ORBIT_TEST_HOST
+import UserNotifications
+#endif
 
 extension Browser {
     private func verify(_ condition: Bool, line: Int = #line) {
@@ -106,9 +109,16 @@ extension Browser {
         verify(window.toolbarStyle == .unified && window.toolbar?.isVisible == true)
         window.setContentSize(window.contentMinSize)
         let small = window.frame
-        window.toggleDesktopFill()
+        func doubleClickHeader() {
+            window.sendEvent(NSEvent.mouseEvent(with: .leftMouseDown,
+                location: NSPoint(x: 108, y: window.frame.height - 26), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 2, pressure: 1)!)
+        }
+        doubleClickHeader()
         verify(abs(window.frame.width - (window.screen?.visibleFrame.width ?? 0)) < 2)
-        window.toggleDesktopFill()
+        verify(abs(window.frame.height - (window.screen?.visibleFrame.height ?? 0)) < 2)
+        doubleClickHeader()
         verify(abs(window.frame.width - small.width) < 2)
         window.setFrame(originalFrame, display: true)
         perform(.full)
@@ -253,9 +263,20 @@ extension Browser {
             moveTab(tabs[3].id, before: reading.id)
             updateTabs()
             try await capture.save(window, scene: "compact")
+            func trafficLights() -> [NSPoint] {
+                [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { type in
+                    guard let button = window.standardWindowButton(type), !button.isHidden else { return nil }
+                    let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+                    return NSPoint(x: center.x, y: window.frame.height - center.y)
+                }
+            }
+            let compactPositions = trafficLights()
             perform(.sidebar)
             verify(chrome.sidebar.otherTabCount == tabs.count - 1)
             try await capture.save(window, scene: "sidebar")
+            let sidebarPositions = trafficLights()
+            print("Compact \(compactPositions), sidebar \(sidebarPositions)")
+            verify(compactPositions.count == 3 && sidebarPositions == compactPositions)
             perform(.full)
             try await capture.save(window, scene: "full")
             perform(.compact)
@@ -269,6 +290,16 @@ extension Browser {
                 try await capture.save(app.settings.captureWindow, scene: section.lowercased())
             }
             app.settings.captureWindow.close()
+            #if ORBIT_TEST_HOST
+            // Read authorization only on the disposable CI machine. Never request it.
+            let status = await withCheckedContinuation { (continuation: CheckedContinuation<Int, Never>) in
+                UNUserNotificationCenter.current().getNotificationSettings { settings in
+                    continuation.resume(returning: settings.authorizationStatus.rawValue)
+                }
+            }
+            print("macOS notification authorization status \(status)")
+            verify(status == UNAuthorizationStatus.notDetermined.rawValue)
+            #endif
             print("ORBIT_CAPTURE_OK")
         } catch {
             NSLog("Orbit capture failed: %@", String(describing: error))

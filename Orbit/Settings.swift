@@ -260,8 +260,9 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
                 button("Clear Cookies…") { [weak self] in self?.confirm(.cookies) },
                 button("Clear HTTP Cache…") { [weak self] in self?.confirm(.cache) }
             ]))
+            row("Keychain", button("Orbit Safe Storage…") { [weak self] in self?.explainKeychain() })
             row("Reset", button("Move Profile to Trash and Quit…") { [weak self] in self?.confirm(.reset) })
-            row("", note("The profile contains your settings, bookmarks, website data and saved tabs. Your Downloads folder stays separate."))
+            row("", note("Downloads and the Orbit Safe Storage key stay separate. Keep the key if you might restore the profile."))
             measureSize()
         }
         grid.column(at: 0).xPlacement = .trailing
@@ -363,6 +364,24 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             self.stopRecording()
             self.app.refreshMenus()
             self.shortcutNote.stringValue = action.title + "    " + binding.label
+        }
+    }
+
+    private func explainKeychain() {
+        let alert = NSAlert()
+        alert.messageText = "Orbit Safe Storage"
+        alert.informativeText = """
+        In Keychain Access, select the login keychain and search for “Orbit Safe Storage” with account “Orbit”.
+
+        Keep this item to read your encrypted site data. Only delete it after quitting Orbit and permanently retiring the profile. Leave Chromium Safe Storage in place for other apps.
+        """
+        alert.addButton(withTitle: "Done")
+        let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.keychainaccess")
+        if appURL != nil { alert.addButton(withTitle: "Open Keychain Access") }
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertSecondButtonReturn, let appURL {
+                NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
+            }
         }
     }
 

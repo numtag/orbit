@@ -54,6 +54,18 @@ add_executable(Orbit MACOSX_BUNDLE Orbit/main.swift Orbit/Address.swift Orbit/Li
   Orbit/Application.swift Orbit/Browser.swift Orbit/Chrome.swift Orbit/Design.swift Orbit/Menus.swift
   Orbit/Commands.swift Orbit/CommandBar.swift Orbit/Settings.swift Orbit/Tabs.swift Tests/BrowserSmoke.swift)
 orbit_bundle(Orbit Orbit "${ORBIT_IDENTIFIER}" false)
+# Xcode compiles the original Icon Composer package and merges icon metadata
+# into the application plist before the post-build ad hoc signature.
+set(orbit_icon "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Orbit.icon")
+if(EXISTS "${orbit_icon}")
+  if(NOT EXISTS "${orbit_icon}/icon.json")
+    message(FATAL_ERROR "Supply the complete Icon Composer package at Resources/Orbit.icon")
+  endif()
+  target_sources(Orbit PRIVATE "${orbit_icon}")
+  set_source_files_properties("${orbit_icon}" PROPERTIES
+    MACOSX_PACKAGE_LOCATION Resources XCODE_EXPLICIT_FILE_TYPE "folder.iconcomposer.icon")
+  set_target_properties(Orbit PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME Orbit)
+endif()
 target_link_libraries(Orbit PRIVATE OrbitEngine "-framework UniformTypeIdentifiers")
 set_target_properties(Orbit PROPERTIES
   XCODE_GENERATE_SCHEME YES
@@ -93,6 +105,7 @@ if(ORBIT_SCREENSHOTS)
   set(conditions "ORBIT_SCREENSHOTS")
   if(ORBIT_TEST_HOST)
     string(APPEND conditions " ORBIT_TEST_HOST")
+    target_link_libraries(Orbit PRIVATE "-framework UserNotifications")
   endif()
   set_property(TARGET Orbit PROPERTY XCODE_ATTRIBUTE_SWIFT_ACTIVE_COMPILATION_CONDITIONS "${conditions}")
   target_link_libraries(Orbit PRIVATE "-framework ScreenCaptureKit")
