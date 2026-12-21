@@ -307,7 +307,18 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             smokeStage = 5
             DispatchQueue.main.async { self.primaryAction() }
         case 5 where page?.title == "42" && page?.loading == false && page?.canGoBack == false:
+            smokeStage = 6
+            DispatchQueue.main.async {
+                self.nextTab()
+                self.navigate("http://127.0.0.1:\(port)/second")
+            }
+        case 6 where page?.title == "Second" && page?.loading == false:
+            smokeStage = 7
+            DispatchQueue.main.async { self.closeTab() }
+        case 7 where tabs.count == 1 && page?.title == "42":
             smokeStage = 0
+            precondition(window.isVisible && current?.host.isHidden == false)
+            precondition(chrome.address.bounds.width > 100 && chrome.address.stringValue.hasSuffix("/first"))
             print("ORBIT_SMOKE_OK")
             DispatchQueue.main.async { self.quit() }
         default: break

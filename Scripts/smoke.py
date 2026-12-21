@@ -9,8 +9,19 @@ import sys
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
         pages = {
-            "/first": b"<script>document.title = 6 * 7</script>",
+            "/first": b"""<h1>Orbit</h1><script>
+                function checkSize() {
+                    if (innerWidth >= 400 && innerHeight >= 250)
+                        document.title = 6 * 7;
+                }
+                addEventListener('resize', checkSize);
+                checkSize();
+            </script>""",
             "/second": b"<title>Second</title>",
         }
         if self.path not in pages:

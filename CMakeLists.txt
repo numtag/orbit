@@ -12,20 +12,21 @@ endif()
 set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
 set(CMAKE_XCODE_ATTRIBUTE_ENABLE_USER_SCRIPT_SANDBOXING NO)
 set(CMAKE_XCODE_ATTRIBUTE_CLANG_CXX_LANGUAGE_STANDARD "c++20")
-list(REMOVE_ITEM CEF_COMPILER_FLAGS -Werror)
+# Use one deployment target for the application and the CEF wrapper.
+set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0)
+list(REMOVE_ITEM CEF_COMPILER_FLAGS -Werror "-mmacosx-version-min=${CEF_TARGET_SDK}")
 add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
 set_target_properties(libcef_dll_wrapper PROPERTIES
   XCODE_ATTRIBUTE_CLANG_CXX_LANGUAGE_STANDARD "c++20"
   XCODE_ATTRIBUTE_GCC_TREAT_WARNINGS_AS_ERRORS NO)
 
 # Keep CEF's C++ flags out of the Swift target.
-set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED YES)
 add_library(OrbitEngine STATIC Engine/OrbitEngine.mm Engine/OrbitEngine.h)
 target_include_directories(OrbitEngine PRIVATE "${CEF_ROOT}")
 target_compile_options(OrbitEngine PRIVATE -fobjc-arc -fno-rtti -fno-exceptions)
-target_link_libraries(OrbitEngine PUBLIC libcef_dll_wrapper ${CEF_STANDARD_LIBS} "-lc++")
+target_link_libraries(OrbitEngine PUBLIC libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 
 function(orbit_bundle target name identifier agent)
   set(plist "${CMAKE_CURRENT_BINARY_DIR}/${target}.plist")

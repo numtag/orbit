@@ -8,16 +8,17 @@ A single-window Apple Silicon browser. Swift and AppKit draw the interface, incl
 
 [Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
 
-Use an arm64 terminal on macOS 15 or newer with full Xcode 26 or newer selected, its first-launch setup complete, and CMake 3.25+ available. With Homebrew, install CMake using `brew install cmake`. From the checkout run
+Use an arm64 terminal on macOS 15 or newer with full Xcode 26 or newer selected, its first-launch setup complete, and CMake 3.25+ available. With Homebrew, install CMake using `brew install cmake`. Quit any running copy of Orbit, then build and test with one command
 
 ```sh
-Scripts/test.sh
-Scripts/build.sh
-python3 Scripts/smoke.py
-open build/Release/Orbit.app
+./Scripts/verify.sh
 ```
 
-The smoke test opens a temporary browser window and closes it automatically. Wait for `ORBIT_SMOKE_OK` and a successful exit before opening the app.
+The smoke test opens a temporary browser window and closes it automatically. After `ORBIT_SMOKE_OK` and a successful exit, launch the verified app with
+
+```sh
+open build/Release/Orbit.app
+```
 
 The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally. For Xcode development, open the generated project and choose the Orbit scheme. Regenerate with the script after changing the source list or CEF version.
 
@@ -30,7 +31,7 @@ The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Ch
 
 ## On an 8 GB MacBook Neo
 
-Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 Scripts/build.sh` to lower peak build pressure. Blank tabs allocate no CEF browser. Live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
+Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank tabs allocate no CEF browser. Live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
 
 ## Checks
 
@@ -40,7 +41,7 @@ Scripts/test.sh
 python3 Scripts/smoke.py
 ```
 
-The first check runs standalone Swift address tests. The second launches the app against a temporary loopback HTTP server, checks a JavaScript-computed title, navigates forward to another document and back, switches tabs, waits for CEF to close the sleeping browser, wakes it with fresh history, and requires a clean exit. The macOS workflow runs both. For manual testing, check text entry and editing shortcuts inside a webpage, resize, toggle the sidebar, load a bad domain, retry, and wake a sleeping HTTPS tab.
+The first check runs standalone Swift address tests. The second launches the app against a temporary loopback HTTP server, checks a JavaScript-computed title, navigates forward to another document and back, switches tabs, waits for CEF to close the sleeping browser, wakes it with fresh history, then closes a second live tab and checks that the first is still visible. It verifies the viewport and address field have usable dimensions and requires a clean exit. The macOS workflow runs both. For manual testing, check text entry and editing shortcuts inside a webpage, resize, toggle the sidebar, load a bad domain, retry, and wake a sleeping HTTPS tab.
 
 ## Scope and safety
 

@@ -8,14 +8,5 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Check toolchain
-        run: |
-          test "$(uname -m)" = arm64
-          xcodebuild -version
-          cmake --version
-      - name: Test addresses and search
-        run: Scripts/test.sh
-      - name: Build and verify signatures
-        run: Scripts/build.sh
-      - name: Exercise native Chromium window
-        run: python3 Scripts/smoke.py
+      - name: Build and test Orbit on Apple Silicon
+        run: Scripts/verify.sh
