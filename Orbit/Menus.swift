@@ -215,7 +215,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         case .share: sharePage()
         case .mute: if let page { page.muted.toggle(); updateTabs() }
         case .find: chrome.showFind()
-        case .print: page?.printPage()
+        case .print: page?.print()
         case .bookmark:
             if let site = current?.site { library.toggle(site); updateContent() }
         case .library, .bookmarks, .history, .downloads: presentMenu(libraryMenu(action), from: action)

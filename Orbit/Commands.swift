@@ -233,9 +233,11 @@ enum Suggestions {
                         bookmarks: [Site], history: [Site], preferences: Preferences) -> [Suggestion] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if term.hasPrefix("/") {
-            return Action.allCases.filter {
-                ("/" + $0.rawValue).hasPrefix(term) || $0.title.lowercased().contains(term.dropFirst())
-            }.map {
+            let prefix = Action.allCases.filter { ("/" + $0.rawValue).hasPrefix(term) }
+            let matches = prefix.isEmpty ? Action.allCases.filter {
+                $0.title.lowercased().contains(term.dropFirst())
+            } : prefix
+            return matches.map {
                 Suggestion(title: $0.title, detail: "/" + $0.rawValue, symbol: $0.symbol, target: .action($0))
             }
         }

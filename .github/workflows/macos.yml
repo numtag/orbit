@@ -17,11 +17,17 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           python3 Scripts/check_macos.py runner >> "$GITHUB_OUTPUT"
-      - name: Test addresses, library persistence and AppKit controls
+      - name: Type-check the Chromium bridge
+        run: |
+          cef=$(Scripts/cef.sh)
+          xcrun clang++ -std=c++20 -fobjc-arc -fno-rtti -fno-exceptions -fsyntax-only -I "$cef" Engine/OrbitEngine.mm
+      - name: Test commands, library persistence and AppKit controls
+        if: success() || failure()
         run: Scripts/test.sh --appkit
-      - name: Build and verify arm64 app and helpers
+      - name: Build and verify arm64 app and helpers for native tests
+        if: steps.runtime.outputs.can_launch == 'true'
         env:
-          ORBIT_SCREENSHOTS: ${{ steps.runtime.outputs.can_launch == 'true' && 'ON' || 'OFF' }}
+          ORBIT_SCREENSHOTS: "ON"
         run: Scripts/build.sh
       - name: Build isolated UI test host if the runner is older than the app
         if: steps.runtime.outputs.can_launch == 'false'
@@ -44,3 +50,6 @@ jobs:
           path: build/screenshots/orbit-*.png
           if-no-files-found: error
           retention-days: 14
+      - name: Verify the macOS 27.3 release separately from the test host
+        if: steps.runtime.outputs.can_launch == 'false'
+        run: Scripts/build.sh

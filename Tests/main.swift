@@ -82,3 +82,70 @@ do {
 } catch {}
 precondition(!files.fileExists(atPath: downloads.appendingPathComponent("State").path))
 print("Profile isolation, persistence, cleanup and download preservation checks passed")
+
+for provider in Provider.allCases {
+    let query = "C++ Swift & 西 #1"
+    guard case .web(let value) = Destination.resolve(provider.bang.uppercased() + "   " + query, provider: .duck),
+          let parts = URLComponents(string: value) else { fatalError("Missing bang \(provider.bang)") }
+    precondition(parts.scheme == "https" && parts.queryItems?.first?.value == query)
+    precondition(!value.contains("+"))
+    precondition(Destination.resolve(provider.bang, provider: .duck) == .complete(provider.bang + " "))
+    precondition(Address.resolve("ordinary search", provider: provider) == provider.search("ordinary search"))
+}
+let prefs = Preferences()
+for command in Action.allCases {
+    precondition(Destination.resolve("/" + command.rawValue, provider: .brave) == .action(command))
+    if let binding = command.shortcut {
+        precondition(prefs.conflict(for: binding, except: command) == nil, "Conflicting \(command.title)")
+    }
+}
+for unsafe in ["/not-an-action", "/private/foo", "!unknown do not submit", "/etc/passwd", "javascript:alert(1)", "file:///tmp/file"] {
+    precondition(Destination.resolve(unsafe, provider: .google) == nil)
+}
+precondition(prefs.conflict(for: KeyBinding("q"), except: .new) != nil)
+precondition(prefs.conflict(for: KeyBinding("t"), except: .sidebar) == Action.new.title)
+precondition(Address.display("https://example.org:8443/path", full: false) == "example.org:8443")
+precondition(Address.display("http://example.org/path", full: false) == "http://example.org")
+precondition(Address.display("https://example.org/path?q=x", full: true) == "https://example.org/path?q=x")
+print("Verified \(Provider.allCases.count) bangs, \(Action.allCases.count) actions, shortcuts and address presentation")
+
+let regular = TabSummary(id: UUID(), title: "Orbit regular", url: "https://regular.example", pinned: true,
+                         isPrivate: false, sleeping: false, loading: false, muted: false)
+let secret = TabSummary(id: UUID(), title: "Orbit private", url: "https://secret.example", pinned: false,
+                        isPrivate: true, sleeping: false, loading: false, muted: false)
+let saved = Site(url: "https://docs.example", title: "Orbit docs")
+func matches(_ term: String, privateMode: Bool = false, settings: Preferences = Preferences()) -> [Destination] {
+    Suggestions.matches(term, tabs: [regular, secret], selected: nil, privateMode: privateMode,
+                        bookmarks: [saved], history: [saved], preferences: settings).map(\.target)
+}
+precondition(matches("orbit") == [.tab(regular.id), .web(saved.url)])
+precondition(matches("orbit", privateMode: true) == [.tab(secret.id)])
+for action in Action.allCases { precondition(matches("/" + action.rawValue).first == .action(action)) }
+precondition(matches("/sett") == [.action(.settings)])
+precondition(matches("!gh") == [.complete("!gh ")])
+var noHistory = prefs
+noHistory.localSuggestions = false
+precondition(matches("orbit", settings: noHistory).isEmpty)
+precondition(!matches("/pin", settings: noHistory).isEmpty)
+reset.change {
+    $0.provider = .brave
+    $0.keepHistory = false
+    $0.sidebar = true
+    $0.toolbar = ["sidebar", "Orbit.Tabs", "new"]
+    $0.shortcuts["pin"] = KeyBinding("i", "⌥⌘")
+}
+reset.visit(saved)
+reset.mergeBookmarks([saved, saved, Site(url: "file:///bad", title: "")])
+var pinned = saved
+pinned.pinned = true
+pinned.windowIndex = 1
+pinned.selected = true
+reset.save([pinned], selected: 0)
+let verified = try openLibrary()
+precondition(verified.history.isEmpty && verified.bookmarks == [saved])
+precondition(verified.session?.tabs == [pinned])
+precondition(verified.preferences == reset.preferences)
+precondition(verified.preferences.binding(.pin) == KeyBinding("i", "⌥⌘"))
+let legacy = try JSONDecoder().decode(Site.self, from: Data(#"{"url":"https://example.org/","title":"Old","sleeping":true}"#.utf8))
+precondition(legacy.pinned == nil && legacy.sleeping)
+print("Verified local suggestion isolation, bookmark merge, window groups, pinning and preference persistence")

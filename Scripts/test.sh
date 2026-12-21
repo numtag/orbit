@@ -6,7 +6,7 @@ swiftc -swift-version 6 -module-cache-path build/ModuleCache Orbit/Address.swift
 build/address-tests
 python3 Tests/import_legacy.py
 if [[ ${1:-} == --appkit ]]; then
-  swiftc -typecheck -swift-version 6 -D ORBIT_SCREENSHOTS -module-cache-path build/ModuleCache \
+  swiftc -typecheck -whole-module-optimization -swift-version 6 -D ORBIT_SCREENSHOTS -module-cache-path build/ModuleCache \
     -import-objc-header Engine/OrbitEngine.h Orbit/*.swift Tests/WindowCapture.swift Tests/BrowserSmoke.swift
   swiftc -swift-version 6 -module-cache-path build/ModuleCache Orbit/Commands.swift Orbit/Address.swift Orbit/Library.swift Tests/AppKit.swift -o build/appkit-tests
   build/appkit-tests
