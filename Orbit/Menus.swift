@@ -48,3 +48,37 @@ extension Browser {
         NSApp.mainMenu = main
     }
 }
+
+extension Browser {
+    private static let modes = ["System", "Light", "Dark"]
+    private static let preference = "OrbitAppearance"
+
+    func applyAppearance() {
+        switch UserDefaults.standard.integer(forKey: Self.preference) {
+        case 1: NSApp.appearance = NSAppearance(named: .aqua)
+        case 2: NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+
+    private func appearanceMenu() -> NSMenu {
+        let menu = NSMenu(title: "Appearance")
+        let selected = UserDefaults.standard.integer(forKey: Self.preference)
+        for (index, name) in Self.modes.enumerated() {
+            let item = menu.addItem(withTitle: name, action: #selector(changeAppearance(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.state = selected == index ? .on : .off
+        }
+        return menu
+    }
+
+    @objc func showAppearance(_ sender: NSButton) {
+        appearanceMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY), in: sender)
+    }
+
+    @objc private func changeAppearance(_ sender: NSMenuItem) {
+        UserDefaults.standard.set(sender.tag, forKey: Self.preference)
+        applyAppearance()
+    }
+}

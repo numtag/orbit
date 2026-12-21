@@ -1,88 +1,81 @@
 import AppKit
 import QuartzCore
 
-extension NSView {
-    func fill(_ parent: NSView, inset: CGFloat = 0) {
-        translatesAutoresizingMaskIntoConstraints = false
-        parent.addSubview(self)
-        NSLayoutConstraint.activate([
-            leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset),
-            trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -inset),
-            topAnchor.constraint(equalTo: parent.topAnchor, constant: inset),
-            bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -inset)
-        ])
-    }
-
-    func round(_ radius: CGFloat) {
-        wantsLayer = true
-        layer?.cornerCurve = .continuous
-        layer?.cornerRadius = radius
-        layer?.masksToBounds = true
-    }
-}
-
-@MainActor
-enum Design {
-    static func icon(_ name: String, _ label: String) -> NSImage {
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: label)
-            ?? NSImage(named: NSImage.applicationIconName)!
-        return image.withSymbolConfiguration(.init(pointSize: 14, weight: .medium)) ?? image
-    }
-
-    static func button(_ symbol: String, _ label: String, _ action: Selector) -> NSButton {
-        let button = NSButton(image: icon(symbol, label), target: nil, action: action)
-        button.isBordered = false
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
-        button.widthAnchor.constraint(equalToConstant: 30).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        return button
-    }
-}
-
-private final class OrbitMark: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 10, dy: 10))
-        ring.lineWidth = 2
-        NSColor.controlAccentColor.withAlphaComponent(0.38).setStroke()
-        ring.stroke()
-        NSColor.controlAccentColor.setFill()
-        NSBezierPath(ovalIn: NSRect(x: 59, y: 58, width: 12, height: 12)).fill()
-        NSGradient(starting: .systemTeal, ending: .systemIndigo)?
-            .draw(in: NSBezierPath(ovalIn: bounds.insetBy(dx: 23, dy: 23)), angle: -60)
-    }
-}
-
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-final class Chrome: NSVisualEffectView {
+final class Chrome: NSView {
     let address = NSTextField()
     let back = Design.button("chevron.left", "Back", #selector(Browser.back))
     let forward = Design.button("chevron.right", "Forward", #selector(Browser.forward))
     let reload = Design.button("arrow.clockwise", "Reload", #selector(Browser.refresh))
     let sleep = Design.button("moon", "Put Tab to Sleep", #selector(Browser.sleepTab))
+    let share = Design.button("square.and.arrow.up", "Share Page", #selector(Browser.sharePage))
     let pages = NSView()
-    let sidebar = NSVisualEffectView()
     let rows = NSStackView()
+    let count = NSTextField(labelWithString: "1")
     let message = NSStackView()
     let headline = NSTextField(labelWithString: "Orbit")
     let detail = NSTextField(labelWithString: "")
-    let primary = NSButton(title: "Search the web", target: nil, action: #selector(Browser.primaryAction))
+    let primary = NSButton(title: "", target: nil, action: #selector(Browser.primaryAction))
+    let shortcuts = NSStackView()
     private let location = NSImageView()
+    private let sidebarContent = NSView()
+    private lazy var sidebar = Design.glass(sidebarContent, radius: 24)
     private var sideOffset: NSLayoutConstraint!
+    private let sideWidth: CGFloat = 216
+    private let margin: CGFloat = 12
+    private var collapsed = false
 
     init(owner: Browser) {
         super.init(frame: NSRect(x: 0, y: 0, width: 1150, height: 740))
-        material = .underWindowBackground
-        blendingMode = .behindWindow
         wantsLayer = true
+        Aurora(frame: bounds).fill(self)
+        buildToolbar(owner)
+        buildSidebar(owner)
+        pages.round(24)
+        pages.place(in: self)
+        NSLayoutConstraint.activate([
+            pages.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: margin),
+            pages.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margin),
+            pages.topAnchor.constraint(equalTo: sidebar.topAnchor),
+            pages.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor)
+        ])
+        buildWelcome(owner)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func buildToolbar(_ owner: Browser) {
         let toggle = Design.button("sidebar.left", "Toggle Sidebar", #selector(Browser.toggleSidebar))
-        let add = Design.button("plus", "New Tab", #selector(Browser.newTab))
-        for control in [toggle, back, forward, reload, add, sleep, primary] {
-            control.target = owner
+        let add = Design.button("plus", "New Tab", #selector(Browser.newTab), size: 17)
+        for control in [toggle, back, forward, reload, sleep, share, add] { control.target = owner }
+
+        func group(_ controls: [NSButton], tint: NSColor? = nil) -> NSView {
+            let content = NSView()
+            for (index, button) in controls.enumerated() {
+                button.place(in: content)
+                NSLayoutConstraint.activate([
+                    button.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 3 + CGFloat(index * 36)),
+                    button.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+                    button.widthAnchor.constraint(equalToConstant: 36),
+                    button.heightAnchor.constraint(equalToConstant: 36)
+                ])
+            }
+            let surface = Design.glass(content, radius: 21, tint: tint)
+            surface.place(in: self)
+            NSLayoutConstraint.activate([
+                surface.widthAnchor.constraint(equalToConstant: CGFloat(controls.count * 36 + 6)),
+                surface.heightAnchor.constraint(equalToConstant: 42),
+                surface.topAnchor.constraint(equalTo: topAnchor, constant: 12)
+            ])
+            return surface
         }
+        let left = group([toggle, back, forward])
+        let right = group([sleep, share])
+        let plus = group([add], tint: .systemBlue)
+        if #available(macOS 26.0, *) { add.contentTintColor = .white }
 
         address.isBordered = false
         address.focusRingType = .none
@@ -97,100 +90,148 @@ final class Chrome: NSVisualEffectView {
         address.target = owner
         address.action = #selector(Browser.submit)
         address.delegate = owner
-        location.image = Design.icon("magnifyingglass", "Search")
-        location.widthAnchor.constraint(equalToConstant: 20).isActive = true
-        let field = NSStackView(views: [location, address, reload])
-        field.edgeInsets = NSEdgeInsets(top: 3, left: 12, bottom: 3, right: 5)
-        field.alignment = .centerY
-        let capsule: NSView
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = 18
-            glass.contentView = field
-            capsule = glass
-        } else {
-            let background = NSVisualEffectView()
-            background.material = .contentBackground
-            background.round(18)
-            field.fill(background)
-            capsule = background
-        }
-        capsule.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        capsule.widthAnchor.constraint(greaterThanOrEqualToConstant: 280).isActive = true
-        let bar = NSStackView(views: [toggle, back, forward, capsule, sleep, add])
-        bar.alignment = .centerY
-        bar.spacing = 8
-        bar.setCustomSpacing(16, after: forward)
-        bar.setCustomSpacing(16, after: capsule)
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(bar)
+        location.contentTintColor = .secondaryLabelColor
+        let field = NSView()
+        location.place(in: field)
+        address.place(in: field)
+        reload.place(in: field)
+        let capsule = Design.glass(field, radius: 21)
+        capsule.place(in: self)
+        // Balance the address field on the window, leaving room for native traffic lights.
+        NSLayoutConstraint.activate([
+            left.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 90),
+            plus.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margin),
+            right.trailingAnchor.constraint(equalTo: plus.leadingAnchor, constant: -10),
+            capsule.centerXAnchor.constraint(equalTo: centerXAnchor),
+            capsule.centerYAnchor.constraint(equalTo: left.centerYAnchor),
+            capsule.heightAnchor.constraint(equalToConstant: 42),
+            capsule.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 16),
+            location.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 15),
+            location.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            location.widthAnchor.constraint(equalToConstant: 18),
+            address.leadingAnchor.constraint(equalTo: location.trailingAnchor, constant: 9),
+            address.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            address.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -4),
+            reload.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+            reload.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -5),
+            reload.widthAnchor.constraint(equalToConstant: 32),
+            reload.heightAnchor.constraint(equalToConstant: 34)
+        ])
+    }
 
-        sidebar.material = .sidebar
-        sidebar.round(16)
-        sidebar.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(sidebar)
-        sideOffset = sidebar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
+    private func buildSidebar(_ owner: Browser) {
+        sidebar.place(in: self)
+        sideOffset = sidebar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margin)
+        let title = NSTextField(labelWithString: "Tabs")
+        title.font = Design.font(21, .bold)
+        title.place(in: sidebarContent)
+        count.font = Design.font(13, .semibold)
+        count.textColor = .secondaryLabelColor
+        count.place(in: sidebarContent)
+
+        let appearance = NSButton(title: "  Appearance", target: owner, action: #selector(Browser.showAppearance(_:)))
+        appearance.image = Design.icon("circle.lefthalf.filled", "Appearance")
+        appearance.imagePosition = .imageLeading
+        appearance.isBordered = false
+        appearance.font = .systemFont(ofSize: 13, weight: .medium)
+        appearance.alignment = .left
+        appearance.place(in: sidebarContent)
+        let arrows = NSImageView(image: Design.icon("chevron.up.chevron.down", "Choose", size: 11))
+        arrows.contentTintColor = .secondaryLabelColor
+        arrows.place(in: sidebarContent)
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.place(in: sidebarContent)
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        scroll.fill(sidebar, inset: 8)
+        scroll.place(in: sidebarContent)
         let list = FlippedView()
         list.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = list
         rows.orientation = .vertical
         rows.alignment = .leading
-        rows.spacing = 4
+        rows.spacing = 6
         rows.fill(list)
         let clip = scroll.contentView
-        pages.round(16)
-        pages.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(pages)
-
         NSLayoutConstraint.activate([
+            sideOffset, sidebar.widthAnchor.constraint(equalToConstant: sideWidth),
+            sidebar.topAnchor.constraint(equalTo: topAnchor, constant: 66),
+            sidebar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -margin),
+            title.topAnchor.constraint(equalTo: sidebarContent.topAnchor, constant: 17),
+            title.leadingAnchor.constraint(equalTo: sidebarContent.leadingAnchor, constant: 19),
+            count.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            count.trailingAnchor.constraint(equalTo: sidebarContent.trailingAnchor, constant: -21),
+            scroll.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 14),
+            scroll.leadingAnchor.constraint(equalTo: sidebarContent.leadingAnchor, constant: 10),
+            scroll.trailingAnchor.constraint(equalTo: sidebarContent.trailingAnchor, constant: -10),
+            scroll.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -10),
             list.topAnchor.constraint(equalTo: clip.topAnchor),
             list.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             list.widthAnchor.constraint(equalTo: clip.widthAnchor),
-            bar.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            bar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            sideOffset, sidebar.widthAnchor.constraint(equalToConstant: 218),
-            sidebar.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 12),
-            sidebar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
-            pages.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 10),
-            pages.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            pages.topAnchor.constraint(equalTo: sidebar.topAnchor),
-            pages.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor)
-        ])
-
-        let mark = OrbitMark(frame: .zero)
-        mark.widthAnchor.constraint(equalToConstant: 84).isActive = true
-        mark.heightAnchor.constraint(equalToConstant: 84).isActive = true
-        headline.font = .systemFont(ofSize: 32, weight: .semibold)
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingMiddle
-        detail.widthAnchor.constraint(lessThanOrEqualToConstant: 370).isActive = true
-        primary.bezelStyle = .rounded
-        primary.controlSize = .large
-        message.orientation = .vertical
-        message.alignment = .centerX
-        message.spacing = 10
-        for item in [mark, headline, detail, primary] { message.addArrangedSubview(item) }
-        message.setCustomSpacing(20, after: detail)
-        message.translatesAutoresizingMaskIntoConstraints = false
-        pages.addSubview(message)
-        NSLayoutConstraint.activate([
-            message.centerXAnchor.constraint(equalTo: pages.centerXAnchor),
-            message.centerYAnchor.constraint(equalTo: pages.centerYAnchor, constant: -24)
+            separator.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: count.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: appearance.topAnchor, constant: -6),
+            appearance.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            appearance.trailingAnchor.constraint(equalTo: count.trailingAnchor),
+            appearance.heightAnchor.constraint(equalToConstant: 36),
+            appearance.bottomAnchor.constraint(equalTo: sidebarContent.bottomAnchor, constant: -10),
+            arrows.centerYAnchor.constraint(equalTo: appearance.centerYAnchor),
+            arrows.trailingAnchor.constraint(equalTo: appearance.trailingAnchor)
         ])
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    private func buildWelcome(_ owner: Browser) {
+        let mark = OrbitMark(frame: .zero)
+        mark.widthAnchor.constraint(equalToConstant: 112).isActive = true
+        mark.heightAnchor.constraint(equalToConstant: 112).isActive = true
+        headline.font = Design.font(42, .bold)
+        detail.textColor = .secondaryLabelColor
+        detail.lineBreakMode = .byTruncatingMiddle
+        detail.widthAnchor.constraint(lessThanOrEqualToConstant: 370).isActive = true
+        primary.isBordered = false
+        primary.font = .systemFont(ofSize: 15, weight: .medium)
+        primary.target = owner
+        let holder = NSView()
+        primary.fill(holder)
+        let action = Design.glass(holder, radius: 25)
+        action.heightAnchor.constraint(equalToConstant: 50).isActive = true
+        let actionWidth = action.widthAnchor.constraint(equalToConstant: 440)
+        actionWidth.priority = .defaultHigh
+        actionWidth.isActive = true
+        shortcuts.orientation = .horizontal
+        shortcuts.spacing = 8
+        for shortcut in Shortcut.allCases {
+            shortcuts.addArrangedSubview(ShortcutButton(shortcut, owner: owner))
+        }
+        message.orientation = .vertical
+        message.alignment = .centerX
+        message.spacing = 12
+        for item in [mark, headline, detail, action, shortcuts] { message.addArrangedSubview(item) }
+        message.setCustomSpacing(0, after: mark)
+        message.setCustomSpacing(22, after: headline)
+        message.setCustomSpacing(28, after: action)
+        message.place(in: pages)
+        action.widthAnchor.constraint(lessThanOrEqualTo: pages.widthAnchor, constant: -36).isActive = true
+        NSLayoutConstraint.activate([
+            message.centerXAnchor.constraint(equalTo: pages.centerXAnchor),
+            message.centerYAnchor.constraint(equalTo: pages.centerYAnchor, constant: -8)
+        ])
+    }
 
     func toggle() {
-        sidebar.isHidden.toggle()
-        // Move the sidebar outside the content area without shrinking its rows.
-        sideOffset.constant = sidebar.isHidden ? -218 : 10
+        collapsed.toggle()
+        let offset = collapsed ? -sideWidth : margin
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            sideOffset.constant = offset
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                sideOffset.animator().constant = offset
+            }
+        }
     }
 
     func showLocation(_ url: String, loading: Bool) {
@@ -201,5 +242,52 @@ final class Chrome: NSVisualEffectView {
         reload.toolTip = label
         reload.setAccessibilityLabel(label)
         if address.currentEditor() == nil { address.stringValue = url }
+    }
+}
+
+final class TabRow: NSView {
+    let label: NSButton
+    private let selected: Bool
+
+    init(index: Int, selected: Bool, owner: Browser) {
+        self.selected = selected
+        label = NSButton(title: "", target: owner, action: #selector(Browser.choose(_:)))
+        super.init(frame: .zero)
+        label.tag = index
+        label.isBordered = false
+        label.alignment = .left
+        label.imagePosition = .imageLeading
+        label.font = .systemFont(ofSize: 13, weight: selected ? .semibold : .regular)
+        label.lineBreakMode = .byTruncatingTail
+        label.contentTintColor = selected ? .systemBlue : .secondaryLabelColor
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.place(in: self)
+        let close = Design.button("xmark", "Close Tab", #selector(Browser.closeRow(_:)), size: 11)
+        close.target = owner
+        close.tag = index
+        close.contentTintColor = .secondaryLabelColor
+        close.place(in: self)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 42),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
+            label.trailingAnchor.constraint(equalTo: close.leadingAnchor),
+            label.topAnchor.constraint(equalTo: topAnchor),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor),
+            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            close.widthAnchor.constraint(equalToConstant: 30),
+            close.heightAnchor.constraint(equalToConstant: 30),
+            close.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard selected else { return }
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
+        NSColor.white.withAlphaComponent(dark ? 0.16 : 0.78).setFill()
+        path.fill()
+        NSColor.white.withAlphaComponent(dark ? 0.13 : 0.85).setStroke()
+        path.stroke()
     }
 }

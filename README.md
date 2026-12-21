@@ -1,10 +1,10 @@
-# Orbit 0.1
+# Orbit 0.2
 
-A single-window Apple Silicon browser. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The address field uses Liquid Glass on macOS 26 and a native material on macOS 15.
+A single-window Apple Silicon browser. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The toolbar, sidebar, and New Tab search control use Liquid Glass on macOS 26 and native materials on macOS 15.
 
 ## Build from source on your Mac
 
-**Orbit 0.1 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
+**Orbit 0.2 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
 
 [Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
 
@@ -24,6 +24,10 @@ The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Ch
 
 ## Browse
 
+- **New Tab** opens with a static AppKit wallpaper. Choose Apple, GitHub, Wikipedia, YouTube, or Maps to open a site in that tab. No shortcut makes a network request until you click it.
+- **Appearance** at the bottom of the sidebar switches between System, Light, and Dark. Orbit remembers your choice. A website can use its own colors.
+- **Share** opens the native macOS share menu for the current web address.
+
 - **⌘L** selects the address field. Enter an HTTP(S) address or search DuckDuckGo. Bare domains default to HTTPS and localhost defaults to HTTP.
 - **⌘T / ⌘W** open and close tabs. Closing the last tab quits. **Control-Tab** and **Control-Shift-Tab** switch tabs. **Control-⌘S** toggles the sidebar.
 - **⌘[ / ⌘]** navigate back and forward. **⌘R** reloads or stops the current load.
@@ -41,7 +45,7 @@ Scripts/test.sh
 python3 Scripts/smoke.py
 ```
 
-The first check runs standalone Swift address tests. The second launches the app against a temporary loopback HTTP server, checks a JavaScript-computed title, navigates forward to another document and back, switches tabs, waits for CEF to close the sleeping browser, wakes it with fresh history, then closes a second live tab and checks that the first is still visible. It verifies the viewport and address field have usable dimensions and requires a clean exit. The macOS workflow runs both. For manual testing, check text entry and editing shortcuts inside a webpage, resize, toggle the sidebar, load a bad domain, retry, and wake a sleeping HTTPS tab.
+The first check runs standalone Swift address tests. The second launches the app against a temporary loopback HTTP server, checks a JavaScript-computed title, navigates forward to another document and back, switches tabs, waits for CEF to close the sleeping browser, wakes it with fresh history, then closes a second live tab and checks that the first is still visible. It verifies the viewport and address field have usable dimensions and requires a clean exit. The macOS workflow runs both and captures New Tab, a local sample page, and a collapsed sidebar in Light and Dark. Download the PNG files from the workflow’s Orbit-screenshots artifact. To reproduce them locally, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots`. Normal builds exclude the capture code. For manual testing, check text entry and editing shortcuts inside a webpage, resize, toggle the sidebar, load a bad domain, retry, and wake a sleeping HTTPS tab.
 
 ## Scope and safety
 

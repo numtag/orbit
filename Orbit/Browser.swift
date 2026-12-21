@@ -20,7 +20,7 @@ private final class Tab {
 @MainActor
 final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1150, height: 740),
-                                  styleMask: [.titled, .resizable, .closable, .miniaturizable],
+                                  styleMask: [.titled, .resizable, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
     private lazy var chrome = Chrome(owner: self)
     private var tabs: [Tab] = []
@@ -31,10 +31,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     func start() {
         NSApp.setActivationPolicy(.regular)
+        applyAppearance()
         #if ORBIT_SCREENSHOTS
         let capture = WindowCapture()
         #endif
         installMenus()
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed = false
@@ -53,6 +55,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                 return
             }
             #endif
+            let originalFrame = window.frame
+            window.setContentSize(window.contentMinSize)
+            chrome.layoutSubtreeIfNeeded()
+            precondition(chrome.address.bounds.width >= 190 && chrome.pages.bounds.width >= 450)
+            window.setFrame(originalFrame, display: true)
+            chrome.layoutSubtreeIfNeeded()
+            precondition(chrome.address.bounds.width >= chrome.bounds.width - 530)
             smokeStage = 1
             chrome.address.stringValue = "127.0.0.1:\(port)/first"
             submit()
@@ -148,6 +157,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         return true
     }
 
+    @objc func openShortcut(_ sender: NSButton) {
+        guard let shortcut = Shortcut(rawValue: sender.tag) else { return }
+        navigate(shortcut.item.address)
+    }
+
+    @objc func sharePage() {
+        guard let tab = current, let url = Address.webURL(tab.url) else { return }
+        NSSharingServicePicker(items: [url]).show(relativeTo: chrome.share.bounds, of: chrome.share, preferredEdge: .minY)
+    }
+
     @objc func primaryAction() {
         guard let tab = current else { return }
         if tab.url.isEmpty { focusAddress() }
@@ -227,27 +246,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func update() {
         updateContent()
+        chrome.count.stringValue = String(tabs.count)
         for row in chrome.rows.arrangedSubviews { row.removeFromSuperview() }
         for (index, tab) in tabs.enumerated() {
-            let label = NSButton(title: "", target: self, action: #selector(choose(_:)))
-            label.isBordered = false
-            label.alignment = .left
-            label.imagePosition = .imageLeading
-            label.font = .systemFont(ofSize: 13, weight: tab === current ? .semibold : .regular)
-            label.lineBreakMode = .byTruncatingTail
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            label.tag = index
-            let x = Design.button("xmark", "Close Tab", #selector(closeRow(_:)))
-            x.target = self
-            x.tag = index
-            x.contentTintColor = .secondaryLabelColor
-            let row = NSStackView(views: [label, x])
-            row.edgeInsets = NSEdgeInsets(top: 4, left: 10, bottom: 4, right: 3)
-            row.alignment = .centerY
-            row.round(11)
-            if tab === current {
-                row.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
-            }
+            let row = TabRow(index: index, selected: tab === current, owner: self)
             chrome.rows.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: chrome.rows.widthAnchor).isActive = true
             updateRow(tab)
@@ -258,8 +260,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func updateRow(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }),
               chrome.rows.arrangedSubviews.indices.contains(index),
-              let row = chrome.rows.arrangedSubviews[index] as? NSStackView,
-              let label = row.arrangedSubviews.first as? NSButton else { return }
+              let row = chrome.rows.arrangedSubviews[index] as? TabRow else { return }
+        let label = row.label
         label.title = "  " + tab.title
         label.toolTip = tab.url
         let symbol: String
@@ -278,19 +280,24 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         chrome.forward.isEnabled = page?.canGoForward ?? false
         chrome.reload.isEnabled = page != nil
         chrome.sleep.isEnabled = page != nil && Address.webURL(tab.url) != nil
+        chrome.share.isEnabled = chrome.sleep.isEnabled
         chrome.showLocation(tab.url, loading: page?.loading ?? false)
         let failed = tab.creationFailed || page?.failure != nil
         tab.host.isHidden = failed || page == nil
         chrome.message.isHidden = !tab.host.isHidden
+        let blank = !failed && page == nil && tab.url.isEmpty
+        chrome.detail.isHidden = blank
+        chrome.shortcuts.isHidden = !blank
+        chrome.primary.imagePosition = blank ? .imageLeading : .noImage
+        chrome.primary.image = blank ? Design.icon("magnifyingglass", "Search") : nil
         if failed {
             chrome.headline.stringValue = "Can’t open page"
             chrome.detail.stringValue = page?.failure ?? "Chromium could not start this tab."
             chrome.primary.title = "Try Again"
         } else if page == nil {
-            let blank = tab.url.isEmpty
             chrome.headline.stringValue = blank ? "Orbit" : "Tab asleep"
-            chrome.detail.stringValue = blank ? "Press ⌘L to search or enter an address" : tab.title
-            chrome.primary.title = blank ? "Search the Web" : "Wake Tab"
+            chrome.detail.stringValue = blank ? "" : tab.title
+            chrome.primary.title = blank ? "  Search the web     ⌘L" : "Wake Tab"
         }
     }
 
@@ -306,7 +313,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             guard page?.title == "Moonrise", page?.loading == false else {
                 throw WindowCapture.CaptureError.pageTimeout
             }
+            newTab()
+            previousTab()
             try await capture.save(window, scene: "browsing")
+            toggleSidebar()
+            try await capture.save(window, scene: "compact")
             print("ORBIT_CAPTURE_OK")
         } catch {
             NSLog("Orbit capture failed: %@", String(describing: error))

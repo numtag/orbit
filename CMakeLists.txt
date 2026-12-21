@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Orbit VERSION 0.1.0 LANGUAGES C CXX Swift)
+project(Orbit VERSION 0.2.0 LANGUAGES C CXX Swift)
 if(NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64" OR NOT PROJECT_ARCH STREQUAL "arm64" OR NOT APPLE OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
   message(FATAL_ERROR "Use Scripts/build.sh on macOS")
 endif()
@@ -36,7 +36,7 @@ function(orbit_bundle target name identifier agent)
 endfunction()
 
 add_executable(Orbit MACOSX_BUNDLE Orbit/main.swift Orbit/Address.swift
-  Orbit/Browser.swift Orbit/Chrome.swift Orbit/Menus.swift)
+  Orbit/Browser.swift Orbit/Chrome.swift Orbit/Design.swift Orbit/Menus.swift)
 orbit_bundle(Orbit Orbit com.numtag.orbit false)
 target_link_libraries(Orbit PRIVATE OrbitEngine)
 set_target_properties(Orbit PROPERTIES
