@@ -31,6 +31,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     func start() {
         NSApp.setActivationPolicy(.regular)
+        #if ORBIT_SCREENSHOTS
+        let capture = WindowCapture()
+        #endif
         installMenus()
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -44,6 +47,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         NSApp.activate()
         newTab()
         if let port = smokePort {
+            #if ORBIT_SCREENSHOTS
+            if let capture {
+                Task { await captureScenes(capture, port: port) }
+                return
+            }
+            #endif
             smokeStage = 1
             chrome.address.stringValue = "127.0.0.1:\(port)/first"
             submit()
@@ -284,6 +293,27 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             chrome.primary.title = blank ? "Search the Web" : "Wake Tab"
         }
     }
+
+    #if ORBIT_SCREENSHOTS
+    private func captureScenes(_ capture: WindowCapture, port: UInt16) async {
+        do {
+            try await capture.save(window, scene: "new-tab")
+            navigate("http://127.0.0.1:\(port)/moonrise")
+            for _ in 0..<100 {
+                if page?.title == "Moonrise" && page?.loading == false { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            guard page?.title == "Moonrise", page?.loading == false else {
+                throw WindowCapture.CaptureError.pageTimeout
+            }
+            try await capture.save(window, scene: "browsing")
+            print("ORBIT_CAPTURE_OK")
+        } catch {
+            NSLog("Orbit capture failed: %@", String(describing: error))
+        }
+        quit()
+    }
+    #endif
 
     private func checkSmoke() {
         guard let port = smokePort, smokeStage > 0 else { return }

@@ -67,3 +67,11 @@ add_custom_command(TARGET Orbit POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy "${CEF_ROOT}/LICENSE.txt" "${app}/Contents/Resources/CEF-LICENSE.txt"
   COMMAND "${CMAKE_COMMAND}" -E copy "${CEF_ROOT}/CREDITS.html" "${app}/Contents/Resources/CEF-CREDITS.html"
   COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/sign.sh" "${app}" VERBATIM)
+
+# Only the screenshot runner needs ScreenCaptureKit. Ordinary builds exclude it.
+option(ORBIT_SCREENSHOTS "Enable Orbit window capture for CI tests" OFF)
+if(ORBIT_SCREENSHOTS)
+  target_sources(Orbit PRIVATE Tests/WindowCapture.swift)
+  set_property(TARGET Orbit PROPERTY XCODE_ATTRIBUTE_SWIFT_ACTIVE_COMPILATION_CONDITIONS ORBIT_SCREENSHOTS)
+  target_link_libraries(Orbit PRIVATE "-framework ScreenCaptureKit")
+endif()

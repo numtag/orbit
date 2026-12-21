@@ -10,3 +10,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and test Orbit on Apple Silicon
         run: Scripts/verify.sh
+        env:
+          ORBIT_SCREENSHOTS: "ON"
+      - name: Upload Orbit window captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-screenshots
+          path: build/screenshots/orbit-*.png
+          if-no-files-found: error
+          retention-days: 14
