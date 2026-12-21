@@ -285,7 +285,8 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 700))
         slot.place(in: view)
         let actions = Design.stack([Action.library, .new].map {
-            let button = Design.rowButton($0, owner: owner)
+            let button = Design.rowButton($0, owner: owner, size: 16)
+            button.contentTintColor = .labelColor
             if $0 == .library {
                 button.toolTip = "Library and Downloads"
                 button.setAccessibilityLabel("Library and Downloads")
@@ -353,7 +354,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
             if rows.isEmpty || rows.last.flatMap({ $0 })?.pinned != tab.pinned { rows.append(nil) }
             rows.append(tab)
         }
-        if old != rows.map({ $0?.id }) || wasPinned != tabs.first?.pinned {
+        if old != rows.map({ $0?.id }) || wasPinned != rows.dropFirst().first.flatMap({ $0?.pinned }) {
             table.reloadData()
         } else {
             let range = table.rows(in: table.visibleRect)

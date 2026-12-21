@@ -107,6 +107,15 @@ extension Browser {
         verify(chrome.location.superview === chrome.sidebar.slot)
         verify(chrome.sidebar.otherTabCount == tabs.count - 1)
         verify(window.toolbarStyle == .unified && window.toolbar?.isVisible == true)
+        let originalTab = current
+        chrome.sidebar.control(for: .new)?.performClick(nil)
+        verify(tabs.count == 2 && current !== originalTab && chrome.sidebar.otherTabCount == 1)
+        let added = current!
+        let list = chrome.sidebar.view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTableView }.first
+        list?.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        verify(current === originalTab && chrome.sidebar.selectedID == originalTab?.id)
+        closeTab(added.id)
+        verify(tabs.count == 1 && chrome.sidebar.otherTabCount == 0)
         window.setContentSize(window.contentMinSize)
         let small = window.frame
         func doubleClickHeader() {
@@ -127,6 +136,12 @@ extension Browser {
         verify(chrome.escape() && chrome.sideMode)
         perform(.compact)
         verify(!chrome.sideMode && chrome.location.superview === chrome.strip)
+        let items = window.toolbar?.items.map(\.itemIdentifier)
+        verify(items?.contains(ToolbarID("site")) == false && items?.contains(ToolbarID("settings")) == false)
+        perform(.full)
+        verify(window.toolbar == nil && chrome.escape())
+        verify(window.toolbar?.items.map(\.itemIdentifier) == items)
+        print("Verified sidebar tab selection, double-click fill and compact toolbar restoration")
         press("k", code: 40)
         verify(chrome.search.currentEditor() != nil && chrome.search.stringValue == "/")
         chrome.commands.cancel()

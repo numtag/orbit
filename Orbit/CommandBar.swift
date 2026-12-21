@@ -80,6 +80,7 @@ final class LocationBar: NSView {
         state.place(in: body)
         field.place(in: body)
         reload.place(in: body)
+        reload.contentTintColor = .labelColor
         reload.wantsLayer = true
         field.isAddress = true
         NSLayoutConstraint.activate([
@@ -149,7 +150,7 @@ final class LocationBar: NSView {
             state.image = Design.icon(symbol, label, size: 12)
             state.toolTip = label + " · " + action.title
             state.setAccessibilityLabel(label + ", " + action.title)
-            state.contentTintColor = tab.isPrivate ? .systemPurple : .secondaryLabelColor
+            state.contentTintColor = tab.isPrivate ? .systemPurple : .labelColor
             field.placeholderString = tab.isPrivate ? "Private Tab" : "New Tab"
         }
         field.expandedValue = tab.url

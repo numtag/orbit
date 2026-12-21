@@ -67,8 +67,8 @@ enum Design {
         button.setAccessibilityLabel(title)
     }
 
-    static func rowButton(_ action: Action, owner: Browser) -> NSButton {
-        let item = button(action.symbol, action.title, owner, #selector(Browser.buttonAction(_:)), size: 15)
+    static func rowButton(_ action: Action, owner: Browser, size: CGFloat = 15) -> NSButton {
+        let item = button(action.symbol, action.title, owner, #selector(Browser.buttonAction(_:)), size: size)
         item.identifier = NSUserInterfaceItemIdentifier(action.rawValue)
         item.widthAnchor.constraint(equalToConstant: 32).isActive = true
         item.heightAnchor.constraint(equalToConstant: 30).isActive = true
