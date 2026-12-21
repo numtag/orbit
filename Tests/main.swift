@@ -131,6 +131,8 @@ precondition(matches("orbit", settings: noHistory).isEmpty)
 precondition(!matches("/pin", settings: noHistory).isEmpty)
 reset.change {
     $0.provider = .brave
+    $0.pages.fontSize = 20
+    $0.pages.webGL = false
     $0.keepHistory = false
     $0.sidebar = true
     $0.toolbar = ["sidebar", "Orbit.Tabs", "new"]
@@ -147,6 +149,7 @@ let verified = try openLibrary()
 precondition(verified.history.isEmpty && verified.bookmarks == [saved])
 precondition(verified.session?.tabs == [pinned])
 precondition(verified.preferences == reset.preferences)
+precondition(verified.preferences.pages.fontSize == 20 && !verified.preferences.pages.webGL)
 precondition(verified.preferences.binding(.pin) == KeyBinding("i", "⌥⌘"))
 let legacy = try JSONDecoder().decode(Site.self, from: Data(#"{"url":"https://example.org/","title":"Old","sleeping":true}"#.utf8))
 precondition(legacy.pinned == nil && legacy.sleeping)

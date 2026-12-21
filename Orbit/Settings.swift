@@ -52,7 +52,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private let toolbar = NSToolbar(identifier: "Orbit.Settings")
     private let sections = [
         ("General", "gearshape"), ("Appearance", "circle.lefthalf.filled"),
-        ("Tabs", "square.on.square"), ("Websites", "globe"),
+        ("Tabs", "square.on.square"), ("Websites", "globe"), ("Pages", "textformat.size"),
         ("Shortcuts", "keyboard"), ("Data", "internaldrive")
     ]
     private var library: Library { app.library }
@@ -227,6 +227,22 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             }
             row("Pop-ups", toggle("Block requested pop-up windows too", \.blockPopups))
             row("", note("Defaults apply to regular pages. Reload open sites for changes to take effect. Site Settings can override each default. Unsolicited pop-ups are always blocked."))
+        case "Pages":
+            func textPicker(_ sizes: [Int], _ key: WritableKeyPath<PageOptions, Int>) -> NSPopUpButton {
+                let labels = sizes.map { $0 == 0 ? "Browser Default" : "\($0) px" }
+                let index = sizes.firstIndex(of: preferences.pages[keyPath: key]) ?? 0
+                return picker(labels, index: index) { [weak self] i in
+                    self?.library.change { $0.pages[keyPath: key] = sizes[i] }
+                }
+            }
+            row("Font size", textPicker([0, 12, 14, 16, 18, 20, 24], \.fontSize))
+            row("Minimum size", textPicker([0, 8, 10, 12, 14, 16, 18], \.minimumSize))
+            row("Fonts", toggle("Load web fonts from remote servers", \.pages.remoteFonts))
+            row("Storage", toggle("Allow localStorage for websites", \.pages.localStorage))
+            row("Graphics", toggle("Allow WebGL", \.pages.webGL))
+            row("Keyboard", toggle("Use Tab to focus links", \.pages.tabToLinks))
+            row("", note("These settings apply to new and reawakened pages. Restricting storage, fonts or graphics may affect some sites."))
+            row("Link preview", toggle("Show the address when hovering over a link", \.pages.previewLinks))
         case "Shortcuts":
             buildShortcuts(body)
             return
@@ -354,7 +370,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
         case reset = "Move the entire Orbit profile to Trash?"
         var detail: String {
             switch self {
-            case .history: "This removes recent addresses from Orbit’s Library. Bookmarks, restored tabs and site data stay."
+            case .history: "This clears recent addresses and recently closed tabs. Bookmarks, restored tabs and site data stay."
             case .cache: "Pages may need to download their content again."
             case .cookies: "You may be signed out of websites. Other site storage stays in the profile."
             case .reset: "Orbit will quit and move your bookmarks, settings, tabs and all website data to the Trash. Save your work first. Downloads outside the profile stay in place."
@@ -373,8 +389,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             self.measureTask?.cancel()
             switch kind {
             case .history:
-                self.library.clearHistory()
-                self.dataStatus.stringValue = "History cleared"
+                self.dataStatus.stringValue = self.app.clearHistory() ? "History cleared" : "Couldn’t clear history"
             case .cache:
                 self.dataStatus.stringValue = "Clearing HTTP cache…"
                 OrbitClearCache { [weak self] in self?.dataStatus.stringValue = "HTTP cache cleared" }

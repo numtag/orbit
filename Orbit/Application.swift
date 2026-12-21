@@ -108,6 +108,14 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
         }
     }
 
+    @discardableResult
+    func clearHistory() -> Bool {
+        guard library.clearHistory() else { return false }
+        windows.forEach { $0.forgetClosedTabs() }
+        parked?.forgetClosedTabs()
+        return true
+    }
+
     func cancelled() {
         quitting = false
         showDataOnExit = false

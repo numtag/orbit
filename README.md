@@ -73,12 +73,13 @@ Drag tabs to reorder within the pinned or regular group. Control-click a tab for
 ## Settings, library and privacy
 
 - **Site Settings** shows the current host and connection status. Choose Use Default, Allow or Block for JavaScript, images, sound or cookies. Site changes reload the page. **Settings → Websites** sets regular browsing defaults. Unsolicited pop-ups are blocked. You can also block requested pop-up windows.
+- **Settings → Pages** controls default and minimum text sizes, remote fonts, localStorage, WebGL and Tab navigation for new and reawakened pages. The link preview shows HTTP(S) destinations while hovering and can be turned off immediately.
 - **Bookmarks** can be imported or exported in Orbit JSON format. Library entries open in another tab. History keeps up to 200 distinct regular addresses. The last 20 closed regular pages are available per open window in memory.
-- **Downloads** open a save dialog suggesting your usual Downloads folder. Keep the tab open through completion. Reopen the Downloads menu to refresh progress or reveal a file in Finder. The list holds up to 30 regular transfers per window.
+- **Downloads** open an AppKit save sheet suggesting your usual Downloads folder. Keep the tab open through completion. Reopen the Downloads menu to refresh progress or reveal a file in Finder. The list holds up to 30 regular transfers per window.
 - **Private browsing** gives each private page its own in-memory website context. Every tab in a private window is private. Closing or sleeping a private page discards that context. Orbit excludes private tabs from bookmarks, history, session restore, recently closed pages and the transfer list. Tabs remain visible, saved files stay on disk and websites and networks still see traffic.
 - **Session restore** saves regular windows, tab order, pins and selection on ⌘Q or when you close the last window. Only the selected page in each restored window loads. Other tabs wait until selected. Sleeping tabs stay asleep. Closing an individual tab removes it. Closing the last tab closes the window. Use ⌘N to open another. Disable restore in Settings → Tabs to clear the saved session.
 - **Sleep** releases a live Chromium page after confirmation and keeps its title and address. Wake Tab reloads it. Sleep and session restore both discard unsaved changes, page state and back history.
-- **Settings → Data** shows the size of the profile, lets you turn history off or clear it on quit, and provides separate actions for Orbit history, regular cookies and the HTTP cache. Clearing history leaves bookmarks, saved tabs and Chromium site data in place. Clearing cookies can sign you out. Other website storage can remain.
+- **Settings → Data** shows the size of the profile, lets you turn history off or clear it on quit, and provides separate actions for Orbit history, regular cookies and the HTTP cache. Clearing history also empties the recently closed list. Bookmarks, saved tabs and Chromium site data stay in place. Clearing cookies can sign you out. Other website storage can remain.
 
 ## Reset Orbit or remove it completely
 
@@ -141,7 +142,7 @@ Live pages keep Chromium’s process isolation and GPU acceleration. Background 
 python3 Scripts/smoke.py
 ```
 
-The tests cover URL and command parsing, search, shortcut conflicts, suggestions, profile persistence and cleanup, download preservation and legacy import. The AppKit checks type-check the browser and test native glass and symbols. The smoke test uses real Chromium against a temporary loopback server. It exercises navigation, JavaScript, keyboard commands, multiple windows, deferred tabs, the three layouts, zoom and site controls, sleep and wake, bookmarks, private isolation and shutdown.
+The tests cover URL and command parsing, search, shortcut conflicts, suggestions, profile persistence and cleanup, download preservation and legacy import. The AppKit checks type-check the browser and test native glass and symbols. The smoke test uses real Chromium against a temporary loopback server. It exercises navigation, JavaScript, keyboard commands, multiple windows, deferred tabs, the three layouts, Find, zoom and site controls, sleep and wake, bookmarks, private isolation, website dialogs, download cancellation and shutdown.
 
 [Orbit macOS CI](https://github.com/numtag/orbit/actions/workflows/macos.yml) verifies signatures, arm64 architecture for Orbit and CEF, and the macOS 27.3 deployment target for Orbit and all five helpers. `.macos-version` sets the release minimum. If the runner has the new SDK but runs an older OS, CI exercises the same browser sources in a separate disposable test bundle (`com.numtag.orbit.uitests`) and builds and verifies the 27.3 release separately. That runner cannot launch the release itself. The test host requires an isolated test profile.
 

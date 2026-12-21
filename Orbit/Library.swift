@@ -120,8 +120,11 @@ final class Library {
         if write(updated, to: "history.json") { history = updated }
     }
 
-    func clearHistory() {
-        if write([Site](), to: "history.json") { history = [] }
+    @discardableResult
+    func clearHistory() -> Bool {
+        guard write([Site](), to: "history.json") else { return false }
+        history = []
+        return true
     }
 
     func save(_ tabs: [Site], selected: Int) {

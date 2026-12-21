@@ -147,6 +147,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         chrome.commands.dismiss()
         chrome.endSpotlight()
         chrome.hideFind()
+        chrome.previewLink("")
         window.makeFirstResponder(nil)
         if current !== tab {
             current?.host?.isHidden = true
@@ -199,6 +200,13 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         let engine = OrbitPage()
         engine.ephemeral = tab.isPrivate
         engine.blockPopups = preferences.blockPopups
+        let options = preferences.pages
+        engine.textSize = options.fontSize
+        engine.minimumTextSize = options.minimumSize
+        engine.blockRemoteFonts = !options.remoteFonts
+        engine.blockLocalStorage = !options.localStorage
+        engine.blockWebGL = !options.webGL
+        engine.tabToLinks = options.tabToLinks
         engine.transfer = { [weak self, weak tab] id, name, path, progress, complete in
             guard let self, let tab, !tab.isPrivate else { return }
             let file = path.isEmpty ? name : (path as NSString).lastPathComponent
@@ -233,6 +241,10 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                     }
                 }
                 self.update(tab)
+            }
+            engine.linkPreview = { [weak self, weak tab] value in
+                guard let self, let tab, tab === self.current else { return }
+                self.chrome.previewLink(value)
             }
             engine.progress = { [weak self, weak tab] value in
                 guard let self, let tab else { return }
@@ -349,6 +361,8 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         } else { remove(tab) }
     }
 
+    func forgetClosedTabs() { recentlyClosed.removeAll() }
+
     func reopenTab() {
         guard !privateWindow, let site = recentlyClosed.popLast() else { return }
         createTab(privateMode: false, address: site.url, pinned: site.pinned == true)
@@ -406,7 +420,10 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         app.lastMain = self
         installMenus()
     }
-    func windowDidResignKey(_ notification: Notification) { chrome.commands.dismiss() }
+    func windowDidResignKey(_ notification: Notification) {
+        chrome.commands.dismiss()
+        chrome.previewLink("")
+    }
     func windowDidResize(_ notification: Notification) {
         chrome.resizeToolbar()
         chrome.commands.dismiss()
@@ -448,6 +465,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         window.title = tab.isPrivate ? "Private — Orbit" : tab.title + " — Orbit"
         let error = tab.creationFailed ? "Chromium could not start this tab." : page?.failure
         tab.host?.isHidden = error != nil
+        if error != nil || page == nil || !preferences.pages.previewLinks { chrome.previewLink("") }
         chrome.showPage(tab.summary, page: page, error: error, progress: tab.progress)
     }
 }

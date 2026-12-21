@@ -152,6 +152,16 @@ enum Action: String, CaseIterable {
     }
 }
 
+struct PageOptions: Codable, Equatable {
+    var fontSize = 0
+    var minimumSize = 0
+    var remoteFonts = true
+    var localStorage = true
+    var webGL = true
+    var tabToLinks = true
+    var previewLinks = true
+}
+
 struct Preferences: Codable, Equatable {
     var provider: Provider = .duck
     var sidebar = false
@@ -169,6 +179,12 @@ struct Preferences: Codable, Equatable {
     var allowSound = true
     var allowCookies = true
     var blockPopups = false
+    // The optional backing value keeps earlier 0.4 profiles readable.
+    private var pageOptions: PageOptions?
+    var pages: PageOptions {
+        get { pageOptions ?? PageOptions() }
+        set { pageOptions = newValue }
+    }
     var toolbar: [String]?
     var shortcuts: [String: KeyBinding] = [:]
 

@@ -15,7 +15,18 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        if self.path == "/download":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="orbit-check.txt"')
+            self.send_header("Content-Length", "5")
+            self.end_headers()
+            self.wfile.write(b"Orbit")
+            return
         pages = {
+            "/dialog": b"""<script>
+                document.title=confirm('Test native dialog') ? 'Accepted' : 'Cancelled'
+            </script>""",
             "/private": b"<script>document.title=localStorage.orbit ? 'Shared' : 'Isolated'</script>",
             "/first": b"""<h1>Orbit</h1><script>
                 localStorage.orbit = 'normal';
@@ -58,22 +69,39 @@ def run_window(port, marker, **options):
             session = json.loads((state / "session.json").read_text())
             if not bookmarks or not history or len(session["tabs"]) != 1:
                 sys.exit("Missing saved regular browsing state")
-            if any("/private" in site["url"] for site in bookmarks + history + session["tabs"]):
+            if not session["tabs"][0].get("pinned") or not session["tabs"][0].get("selected"):
+                sys.exit("Missing pin or selection in the saved regular session")
+            if any(name in site["url"] for name in ("/private", "/dialog", "/download")
+                   for site in bookmarks + history + session["tabs"]):
                 sys.exit("Private navigation leaked into saved state")
             print("Verified isolated Chromium and Orbit storage")
 
 
 def launch(port, marker, **options):
     try:
-        result = subprocess.run(
-            [binary], env=dict(os.environ, ORBIT_SMOKE_PORT=str(port), **options),
-            timeout=60, stdout=subprocess.PIPE, text=True,
-        )
+        env = dict(ORBIT_SMOKE_PORT=str(port), **options)
+        if "--test-host" in sys.argv and marker == "ORBIT_CAPTURE_OK":
+            # LaunchServices can bring a window to the foreground for its capture.
+            # This bundle refuses to start without the disposable profile arguments.
+            folder = Path(options["ORBIT_SMOKE_ROOT"]).parent
+            out, err = folder / "stdout.txt", folder / "stderr.txt"
+            args = ["open", "-W", "-n", "--stdout", str(out), "--stderr", str(err)]
+            for name, value in env.items():
+                args.extend(["--env", f"{name}={value}"])
+            subprocess.run([*args, str(app)], timeout=60, check=True)
+            if err.exists():
+                print(err.read_text(), file=sys.stderr)
+            output = out.read_text() if out.exists() else ""
+        else:
+            result = subprocess.run(
+                [binary], env=dict(os.environ, **env), timeout=60, stdout=subprocess.PIPE, text=True,
+            )
+            result.check_returncode()
+            output = result.stdout
     except subprocess.TimeoutExpired:
         sys.exit(f"Timed out waiting for {marker} and shutdown")
-    print(result.stdout)
-    result.check_returncode()
-    if marker not in result.stdout.splitlines():
+    print(output)
+    if marker not in output.splitlines():
         sys.exit(f"Missing {marker}. Check the logs and close other instances of Orbit.")
 
 

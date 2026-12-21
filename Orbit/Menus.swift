@@ -163,7 +163,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         case #selector(numbered(_:)): return !tabs.isEmpty && (menuItem.tag == 9 || menuItem.tag <= tabs.count)
         case #selector(zoomIn), #selector(zoomOut), #selector(zoomReset): return page != nil
         case #selector(findNext), #selector(findPrevious): return chrome.isFinding && !chrome.find.stringValue.isEmpty
-        case #selector(clearHistory): return !library.history.isEmpty
+        case #selector(clearHistory): return !library.history.isEmpty || app.windows.contains { $0.canReopen }
         case #selector(exportBookmarks): return !library.bookmarks.isEmpty
         default: return true
         }
@@ -379,11 +379,11 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
     @objc func clearHistory() {
         let alert = NSAlert()
         alert.messageText = "Clear Orbit history?"
-        alert.informativeText = "This removes the recent addresses in Orbit’s Library. Site data and restored tabs are kept."
+        alert.informativeText = "This clears recent addresses and recently closed tabs. Site data and restored tabs are kept."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Clear History")
         alert.beginSheetModal(for: window) { [weak self] result in
-            if result == .alertSecondButtonReturn { self?.library.clearHistory() }
+            if result == .alertSecondButtonReturn { self?.app.clearHistory() }
         }
     }
 

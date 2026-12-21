@@ -72,12 +72,45 @@ extension Browser {
         chrome.commands.submit(chrome.search)
     }
 
+    private func waitForUI(line: Int = #line, _ ready: () -> Bool) async {
+        for _ in 0..<120 {
+            if ready() { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        verify(ready(), line: line)
+    }
+
+    private func checkNativeSheets(_ port: UInt16) async {
+        // The test never confirms a file write, even on a developer's Mac.
+        navigate("http://127.0.0.1:\(port)/dialog")
+        await waitForUI { window.attachedSheet != nil }
+        let dialog = window.attachedSheet!
+        window.endSheet(dialog, returnCode: .alertSecondButtonReturn)
+        await waitForUI { page?.title == "Cancelled" && window.attachedSheet == nil }
+        navigate("http://127.0.0.1:\(port)/download")
+        await waitForUI { window.attachedSheet is NSSavePanel }
+        let panel = window.attachedSheet as! NSSavePanel
+        verify(panel.nameFieldStringValue == "orbit-check.txt")
+        panel.cancel(nil)
+        await waitForUI { window.attachedSheet == nil }
+        verify(downloads.isEmpty)
+        print("Verified AppKit website confirmation and download cancellation")
+        print("ORBIT_SMOKE_OK")
+        app.quit()
+    }
+
     func checkSmoke() {
         guard let port = smokePort, smokeStage > 0 else { return }
         switch smokeStage {
         case 1 where page?.title == "42" && page?.loading == false:
             smokeStage = 2
-            DispatchQueue.main.async {
+            Task {
+                self.press("f", code: 3)
+                self.verify(self.chrome.isFinding)
+                self.chrome.find.stringValue = "Orbit"
+                self.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: self.chrome.find))
+                await self.waitForUI { self.chrome.findCount.stringValue == "1 of 1" }
+                self.verify(self.chrome.escape() && !self.chrome.isFinding)
                 self.perform(.mute)
                 self.verify(self.page?.muted == true)
                 self.perform(.mute)
@@ -134,8 +167,7 @@ extension Browser {
         case 8 where page?.title == "Isolated" && page?.loading == false:
             smokeStage = 0
             verify(current?.site == nil && !library.history.contains { $0.url.hasSuffix("/private") })
-            print("ORBIT_SMOKE_OK")
-            DispatchQueue.main.async { self.app.quit() }
+            Task { await self.checkNativeSheets(port) }
         default: break
         }
     }
@@ -172,7 +204,7 @@ extension Browser {
             chrome.commands.cancel()
             app.settings.present("Websites")
             try await capture.save(app.settings.captureWindow, scene: "settings")
-            for section in ["Shortcuts", "Data", "General", "Appearance", "Tabs"] {
+            for section in ["Shortcuts", "Data", "General", "Appearance", "Tabs", "Pages"] {
                 app.settings.present(section)
                 try await capture.save(app.settings.captureWindow, scene: section.lowercased())
             }

@@ -2,6 +2,35 @@ import AppKit
 
 typealias ToolbarID = NSToolbarItem.Identifier
 
+// Let pointer events pass through to the website, including links under the preview.
+private final class LinkPreview: NSVisualEffectView {
+    let label = Design.label("", 12)
+
+    init(in parent: NSView, above pages: NSView) {
+        super.init(frame: .zero)
+        material = .toolTip
+        blendingMode = .withinWindow
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.masksToBounds = true
+        label.lineBreakMode = .byTruncatingMiddle
+        label.place(in: self)
+        place(in: parent)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            heightAnchor.constraint(equalToConstant: 26),
+            leadingAnchor.constraint(equalTo: pages.leadingAnchor, constant: 8),
+            bottomAnchor.constraint(equalTo: pages.bottomAnchor, constant: -8),
+            widthAnchor.constraint(lessThanOrEqualTo: pages.widthAnchor, multiplier: 0.8)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 @MainActor
 final class Chrome: NSObject {
     unowned let owner: Browser
@@ -29,6 +58,7 @@ final class Chrome: NSObject {
     private var searchHeight: NSLayoutConstraint!
     private var messageCenter: NSLayoutConstraint!
     private let findBar = NSView()
+    private var preview: LinkPreview?
     let find = NSSearchField()
     let findCount = Design.label("", 12, color: .secondaryLabelColor)
     private var findHeight: NSLayoutConstraint!
@@ -245,6 +275,7 @@ final class Chrome: NSObject {
 
     func showSpotlight(seed: String? = nil) {
         spotlight = true
+        previewLink("")
         owner.updateContent()
         stage.layoutSubtreeIfNeeded()
         commands.focus(search, seed: seed ?? "")
@@ -274,6 +305,17 @@ final class Chrome: NSObject {
         if isFinding { hideFind(); return true }
         if fullMode { setFull(false); return true }
         return false
+    }
+
+    func previewLink(_ text: String) {
+        guard !spotlight, owner.preferences.pages.previewLinks, !text.isEmpty,
+              text.count < 8192, let url = Address.webURL(text) else {
+            preview?.isHidden = true
+            return
+        }
+        if preview == nil { preview = LinkPreview(in: stage, above: pages) }
+        preview?.label.stringValue = url.absoluteString
+        preview?.isHidden = false
     }
 
     func showFind() {
@@ -324,6 +366,7 @@ final class Chrome: NSObject {
         commands.dismiss()
         endSpotlight()
         window.makeFirstResponder(nil)
+        previewLink("")
         sideMode = !fullMode && prefersSidebar
         let compact = !fullMode && !sideMode
         window.titlebarAppearsTransparent = !compact

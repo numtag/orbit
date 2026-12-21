@@ -180,6 +180,11 @@ class PageClient final : public CefClient, public CefDisplayHandler,
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
 
+  void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& value) override {
+    auto preview = page_.linkPreview;
+    if (preview && ![parent_ isHiddenOrHasHiddenAncestor]) preview(Text(value));
+  }
+
   void OnLoadingProgressChange(CefRefPtr<CefBrowser>, double fraction) override {
     auto progress = page_.progress;
     if (progress) progress(fraction);
@@ -327,14 +332,25 @@ class PageClient final : public CefClient, public CefDisplayHandler,
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
                         const CefString& suggested, CefRefPtr<CefBeforeDownloadCallback> callback) override {
-    // Suggest the user's Downloads folder and still require Save As confirmation.
+    // Use an explicit AppKit sheet even if CEF changes its default dialog.
+    NSView *view = parent_;
+    NSWindow *window = view.window;
+    if (!window || window.attachedSheet || view.isHiddenOrHasHiddenAncestor) return false;
     NSURL *folder = [NSFileManager.defaultManager URLsForDirectory:NSDownloadsDirectory
                                                         inDomains:NSUserDomainMask].firstObject;
     NSString *name = Text(suggested).lastPathComponent;
     if (!folder || !name.length || [name isEqualToString:@"/"] ||
         [name isEqualToString:@"."] || [name isEqualToString:@".."]) return false;
-    NSString *path = [folder URLByAppendingPathComponent:name isDirectory:NO].path;
-    callback->Continue(CefString(path.UTF8String), true);
+    NSSavePanel *panel = NSSavePanel.savePanel;
+    panel.directoryURL = folder;
+    panel.nameFieldStringValue = name;
+    panel.extensionHidden = NO;
+    panel.canCreateDirectories = YES;
+    [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
+      // Releasing an unexecuted callback cancels an Alloy download.
+      if (response == NSModalResponseOK && panel.URL.isFileURL && view.window == window)
+        callback->Continue(CefString(panel.URL.path.UTF8String), false);
+    }];
     return true;
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
@@ -434,8 +450,16 @@ class PageClient final : public CefClient, public CefDisplayHandler,
     context = CefRequestContext::CreateContext(CefRequestContextSettings(), nullptr);
     if (!context || !context->GetCachePath().empty()) return false;
   }
+  CefBrowserSettings settings;
+  if (self.textSize >= 8 && self.textSize <= 32) settings.default_font_size = (int)self.textSize;
+  if (self.minimumTextSize >= 6 && self.minimumTextSize <= 24)
+    settings.minimum_font_size = (int)self.minimumTextSize;
+  if (self.blockRemoteFonts) settings.remote_fonts = STATE_DISABLED;
+  if (self.blockLocalStorage) settings.local_storage = STATE_DISABLED;
+  if (self.blockWebGL) settings.webgl = STATE_DISABLED;
+  settings.tab_to_links = self.tabToLinks ? STATE_ENABLED : STATE_DISABLED;
   _browser = CefBrowserHost::CreateBrowserSync(info, new PageClient(self, parent),
-      CefString(address.UTF8String), CefBrowserSettings(), nullptr, context);
+      CefString(address.UTF8String), settings, nullptr, context);
   return _browser != nullptr;
 }
 - (void)navigate:(NSString *)address {
