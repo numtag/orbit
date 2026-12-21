@@ -337,6 +337,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         syncing = true
         defer { syncing = false }
         let next = tabs.filter { $0.id != active }
+        if selectedID == active && next == rows && table.selectedRow == -1 { return }
         let sameOrder = rows.elementsEqual(next) { $0.id == $1.id }
         selectedID = active
         rows = next
@@ -382,7 +383,8 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         guard let source = draggedRow(info) else { return [] }
         // Keep the insertion line on the correct side of the pin boundary.
         let boundary = rows.prefix(while: \.pinned).count
-        let proposed = min(rows.count, max(0, row))
+        // AppKit proposes -1 when the pointer is over the empty table background.
+        let proposed = row < 0 ? rows.count : min(row, rows.count)
         let insertion = rows[source].pinned ? min(boundary, proposed) : max(boundary, proposed)
         table.setDropRow(insertion, dropOperation: .above)
         return .move

@@ -321,7 +321,6 @@ struct StripPlan {
         let regularCount = visible - pinCount
         let firstPin = selected < pins ? max(0, min(selected - pinCount / 2, pins - pinCount)) : 0
         let firstRegular = max(pins, min(selected - regularCount / 2, count - regularCount))
-        let indices = Array(firstPin..<(firstPin + pinCount)) + Array(firstRegular..<(firstRegular + regularCount))
 
         // Shrink the address progressively. Under pressure give it three shares
         // of the available width, while preserving a usable editor and hit targets.
@@ -335,7 +334,9 @@ struct StripPlan {
         let total = width - available + address + labels * labelStep
         var x = min(width - total, max(0, center - total / 2))
         var result: [Slot] = []
-        for index in indices {
+        result.reserveCapacity(visible)
+        for position in 0..<visible {
+            let index = position < pinCount ? firstPin + position : firstRegular + position - pinCount
             let size = index == selected ? address : (index < pins ? icon : labelStep - gap)
             result.append(Slot(index: index, x: x, width: size))
             x += size + gap

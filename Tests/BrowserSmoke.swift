@@ -154,7 +154,24 @@ extension Browser {
         perform(.full)
         verify(window.toolbar == nil && chrome.escape())
         verify(window.toolbar?.items.map(\.itemIdentifier) == items)
-        print("Verified sidebar tab selection, double-click fill and compact toolbar restoration")
+        // Select each end through the actual compact buttons. The field should
+        // take that button's place without moving a neighboring tab across it.
+        let pin = createTab(privateMode: false, background: true, pinned: true)
+        let last = createTab(privateMode: false, background: true)
+        func slots() -> [NSView] {
+            chrome.strip.layoutSubtreeIfNeeded()
+            return chrome.strip.subviews.filter { !$0.isHidden }.sorted { $0.frame.minX < $1.frame.minX }
+        }
+        let initial = slots()
+        verify(initial.count == 3 && initial[1] === chrome.location)
+        (initial.first as? NSButton)?.performClick(nil)
+        verify(current === pin && slots().first === chrome.location)
+        (slots().last as? NSButton)?.performClick(nil)
+        verify(current === last && slots().last === chrome.location)
+        closeTab(last.id)
+        closeTab(pin.id)
+        verify(current === originalTab && slots().count == 1)
+        print("Verified first and last compact buttons, sidebar selection, pin reorder, double-click fill and toolbar restoration")
         press("k", code: 40)
         verify(chrome.search.currentEditor() != nil && chrome.search.stringValue == "/")
         chrome.commands.cancel()
