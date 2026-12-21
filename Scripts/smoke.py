@@ -2,9 +2,11 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import json
 import os
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -41,7 +43,26 @@ class Fixture(BaseHTTPRequestHandler):
 app = Path(__file__).resolve().parents[1] / "build/Release/Orbit.app"
 binary = app / "Contents/MacOS/Orbit"
 
+
 def run_window(port, marker, **options):
+    with TemporaryDirectory(prefix="orbit-smoke-", dir=app.parents[1]) as temp:
+        profile = Path(temp) / "Profile"
+        launch(port, marker, ORBIT_SMOKE_ROOT=str(profile), **options)
+        if marker == "ORBIT_SMOKE_OK":
+            if not (profile / "Chromium/Default/Local Storage").is_dir():
+                sys.exit("Expected Chromium site storage in the disposable profile")
+            state = profile / "State"
+            bookmarks = json.loads((state / "bookmarks.json").read_text())
+            history = json.loads((state / "history.json").read_text())
+            session = json.loads((state / "session.json").read_text())
+            if not bookmarks or not history or len(session["tabs"]) != 1:
+                sys.exit("Missing saved regular browsing state")
+            if any("/private" in site["url"] for site in bookmarks + history + session["tabs"]):
+                sys.exit("Private navigation leaked into saved state")
+            print("Verified isolated Chromium and Orbit storage")
+
+
+def launch(port, marker, **options):
     try:
         result = subprocess.run(
             [binary], env=dict(os.environ, ORBIT_SMOKE_PORT=str(port), **options),

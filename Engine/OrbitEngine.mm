@@ -33,7 +33,7 @@ class Runtime final : public CefApp, public CefBrowserProcessHandler {
   IMPLEMENT_REFCOUNTING(Runtime);
 };
 
-int OrbitRun(dispatch_block_t ready, dispatch_block_t requestQuit) {
+int OrbitRun(NSString *root, dispatch_block_t ready, dispatch_block_t requestQuit) {
   CefScopedLibraryLoader loader;
   if (!loader.LoadInMain()) return 1;
   @autoreleasepool {
@@ -41,9 +41,10 @@ int OrbitRun(dispatch_block_t ready, dispatch_block_t requestQuit) {
     if (![app isKindOfClass:OrbitApplication.class]) return 1;
     app.requestQuit = requestQuit;
     CefSettings settings;
-    NSString *support = NSSearchPathForDirectoriesInDomains(
-        NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *root = [support stringByAppendingPathComponent:@"com.numtag.orbit"];
+    settings.command_line_args_disabled = true;
+    // Keep CEF from opening ~/Library/Logs/Orbit_debug.log, even during tests.
+    settings.log_severity = LOGSEVERITY_DISABLE;
+    CefString(&settings.log_file) = [root stringByAppendingPathComponent:@"debug.log"].UTF8String;
     CefString(&settings.root_cache_path) = root.UTF8String;
     CefString(&settings.cache_path) = [root stringByAppendingPathComponent:@"Default"].UTF8String;
     CefMainArgs args(*_NSGetArgc(), *_NSGetArgv());
@@ -86,9 +87,15 @@ class PageClient final : public CefClient, public CefDisplayHandler,
 
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
-                        const CefString&, CefRefPtr<CefBeforeDownloadCallback> callback) override {
-    // Require Chromium's Save As dialog even for a server-suggested filename.
-    callback->Continue(CefString(), true);
+                        const CefString& suggested, CefRefPtr<CefBeforeDownloadCallback> callback) override {
+    // Suggest the user's Downloads folder and still require Save As confirmation.
+    NSURL *folder = [NSFileManager.defaultManager URLsForDirectory:NSDownloadsDirectory
+                                                        inDomains:NSUserDomainMask].firstObject;
+    NSString *name = Text(suggested).lastPathComponent;
+    if (!folder || !name.length || [name isEqualToString:@"/"] ||
+        [name isEqualToString:@"."] || [name isEqualToString:@".."]) return false;
+    NSString *path = [folder URLByAppendingPathComponent:name isDirectory:NO].path;
+    callback->Continue(CefString(path.UTF8String), true);
     return true;
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,

@@ -7,54 +7,104 @@ struct Site: Codable, Equatable {
     var label: String { title.isEmpty ? url : title }
 }
 
-struct Library {
-    private let defaults: UserDefaults?
+struct OrbitProfile {
+    let root: URL
+    var chromium: URL { root.appendingPathComponent("Chromium", isDirectory: true) }
+    var state: URL { root.appendingPathComponent("State", isDirectory: true) }
+
+    // Chromium mirrors profiles under Application Support into ~/Library/Caches.
+    // A sibling directory keeps both its profile and its caches in the same tree.
+    static var standardRoot: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/com.numtag.orbit", isDirectory: true)
+    }
+
+    init(root: URL) throws {
+        self.root = root
+        for directory in [root, state, chromium, chromium.appendingPathComponent("Default")] {
+            let manager = FileManager.default
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+            let attributes = try manager.attributesOfItem(atPath: directory.path)
+            guard attributes[.type] as? FileAttributeType == .typeDirectory else {
+                throw CocoaError(.fileWriteInvalidFileName, userInfo: [NSFilePathErrorKey: directory.path])
+            }
+        }
+    }
+}
+
+@MainActor
+final class Library {
+    let profile: OrbitProfile
+    private let reportError: (Error) -> Void
     private(set) var bookmarks: [Site]
     private(set) var history: [Site]
+    private(set) var session: Session?
+    private(set) var appearance: Int
     struct Session: Codable {
         let tabs: [Site]
         let selected: Int
     }
 
-    init(_ defaults: UserDefaults?) {
-        self.defaults = defaults
-        func read(_ key: String) -> [Site] {
-            guard let data = defaults?.data(forKey: key) else { return [] }
-            return (try? JSONDecoder().decode([Site].self, from: data)) ?? []
+    init(profile: OrbitProfile, reportError: @escaping (Error) -> Void) throws {
+        self.profile = profile
+        self.reportError = reportError
+        func read<T: Decodable>(_ name: String) throws -> T? {
+            let file = profile.state.appendingPathComponent(name)
+            do {
+                return try JSONDecoder().decode(T.self, from: Data(contentsOf: file))
+            } catch CocoaError.fileReadNoSuchFile {
+                return nil
+            } catch {
+                // Preserve a damaged file instead of overwriting it with an empty library.
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: file.path,
+                                                                 NSUnderlyingErrorKey: error])
+            }
         }
-        bookmarks = read("bookmarks")
-        history = read("history")
+        bookmarks = try read("bookmarks.json") ?? []
+        history = try read("history.json") ?? []
+        session = try read("session.json")
+        appearance = try read("appearance.json") ?? 0
     }
 
-    mutating func toggle(_ site: Site) {
-        if let index = bookmarks.firstIndex(where: { $0.url == site.url }) {
-            bookmarks.remove(at: index)
+    private func write<T: Encodable>(_ value: T, to name: String) -> Bool {
+        do {
+            try JSONEncoder().encode(value).write(to: profile.state.appendingPathComponent(name), options: .atomic)
+            return true
+        } catch {
+            reportError(error)
+            return false
+        }
+    }
+
+    func setAppearance(_ mode: Int) {
+        if write(mode, to: "appearance.json") { appearance = mode }
+    }
+
+    func toggle(_ site: Site) {
+        var updated = bookmarks
+        if let index = updated.firstIndex(where: { $0.url == site.url }) {
+            updated.remove(at: index)
         } else {
-            bookmarks.insert(site, at: 0)
+            updated.insert(site, at: 0)
         }
-        defaults?.set(try? JSONEncoder().encode(bookmarks), forKey: "bookmarks")
+        if write(updated, to: "bookmarks.json") { bookmarks = updated }
     }
 
-    mutating func visit(_ site: Site) {
+    func visit(_ site: Site) {
         guard history.first != site else { return }
-        history.removeAll { $0.url == site.url }
-        history.insert(site, at: 0)
-        history = Array(history.prefix(200))
-        defaults?.set(try? JSONEncoder().encode(history), forKey: "history")
+        var updated = history.filter { $0.url != site.url }
+        updated.insert(site, at: 0)
+        if updated.count > 200 { updated.removeLast(updated.count - 200) }
+        if write(updated, to: "history.json") { history = updated }
     }
 
-    mutating func clearHistory() {
-        history.removeAll()
-        defaults?.removeObject(forKey: "history")
-    }
-
-    var session: Session? {
-        guard let data = defaults?.data(forKey: "session") else { return nil }
-        return try? JSONDecoder().decode(Session.self, from: data)
+    func clearHistory() {
+        if write([Site](), to: "history.json") { history = [] }
     }
 
     func save(_ tabs: [Site], selected: Int) {
         let snapshot = Session(tabs: tabs, selected: selected)
-        defaults?.set(try? JSONEncoder().encode(snapshot), forKey: "session")
+        if write(snapshot, to: "session.json") { session = snapshot }
     }
 }

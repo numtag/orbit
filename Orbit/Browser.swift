@@ -40,11 +40,18 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate, ControlAct
     private var tabs: [Tab] = []
     private var current: Tab?
     private var page: OrbitPage? { current?.page }
-    private let smokePort = ProcessInfo.processInfo.environment["ORBIT_SMOKE_PORT"].flatMap { UInt16($0) }
+    private let smokePort: UInt16?
     private var smokeStage = 0
-    private lazy var library = Library(smokePort == nil ? .standard : nil)
+    let library: Library
+    private(set) var showDataOnExit = false
     private var quitting = false
     private var downloads: [(id: UInt32, label: String, path: String?)] = []
+
+    init(library: Library, smokePort: UInt16?) {
+        self.library = library
+        self.smokePort = smokePort
+        super.init()
+    }
 
     func start() {
         NSApp.setActivationPolicy(.regular)
@@ -57,6 +64,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate, ControlAct
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         window.tabbingMode = .disallowed
         window.contentMinSize = NSSize(width: 720, height: 450)
         window.contentView = chrome
@@ -311,6 +319,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate, ControlAct
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         quit()
         return false
+    }
+
+    @objc func quitAndShowData() {
+        showDataOnExit = true
+        quit()
     }
 
     @objc func quit() {

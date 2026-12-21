@@ -19,6 +19,7 @@ extension Browser {
         app.addItem(withTitle: "About Orbit", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Orbit", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        add(app, "Quit and Show Data Folder in Finder", #selector(quitAndShowData), "")
         add(app, "Quit Orbit", #selector(quit), "q")
 
         let file = menu("File")
@@ -55,10 +56,9 @@ extension Browser {
 
 extension Browser {
     private static let modes = ["System", "Light", "Dark"]
-    private static let preference = "OrbitAppearance"
 
     func applyAppearance() {
-        switch UserDefaults.standard.integer(forKey: Self.preference) {
+        switch library.appearance {
         case 1: NSApp.appearance = NSAppearance(named: .aqua)
         case 2: NSApp.appearance = NSAppearance(named: .darkAqua)
         default: NSApp.appearance = nil
@@ -67,7 +67,7 @@ extension Browser {
 
     private func appearanceMenu() -> NSMenu {
         let menu = NSMenu(title: "Appearance")
-        let selected = UserDefaults.standard.integer(forKey: Self.preference)
+        let selected = library.appearance
         for (index, name) in Self.modes.enumerated() {
             let item = menu.addItem(withTitle: name, action: #selector(changeAppearance(_:)), keyEquivalent: "")
             item.target = self
@@ -82,7 +82,7 @@ extension Browser {
     }
 
     @objc private func changeAppearance(_ sender: NSMenuItem) {
-        UserDefaults.standard.set(sender.tag, forKey: Self.preference)
+        library.setAppearance(sender.tag)
         applyAppearance()
     }
 }
