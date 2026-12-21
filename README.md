@@ -24,7 +24,7 @@ The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Ch
 
 ## Browse
 
-- **New Tab** opens with a static AppKit wallpaper. Choose Apple, GitHub, Wikipedia, YouTube, or Maps to open a site in that tab. No shortcut makes a network request until you click it.
+- **New Tab** opens with a static AppKit wallpaper and an editable search field. Press Return or click the arrow to navigate. Choose Apple, GitHub, Wikipedia, YouTube, or Maps to open a site in that tab. No shortcut makes a network request until you click it.
 - **Appearance** at the bottom of the sidebar switches between System, Light, and Dark. Orbit remembers your choice. A website can use its own colors.
 - **Share** opens the native macOS share menu for the current web address.
 

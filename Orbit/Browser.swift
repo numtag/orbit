@@ -62,9 +62,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             window.setFrame(originalFrame, display: true)
             chrome.layoutSubtreeIfNeeded()
             precondition(chrome.address.bounds.width >= chrome.bounds.width - 530)
+            precondition(chrome.search.bounds.width >= 280 && !chrome.searchBox.isHidden)
             smokeStage = 1
-            chrome.address.stringValue = "127.0.0.1:\(port)/first"
-            submit()
+            chrome.search.stringValue = "127.0.0.1:\(port)/first"
+            submitSearch()
         }
     }
 
@@ -79,6 +80,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func select(_ tab: Tab) {
         window.makeFirstResponder(nil)
         current = tab
+        chrome.search.stringValue = ""
         for item in tabs { item.host.isHidden = item !== tab }
         tab.page?.focus()
         update()
@@ -137,10 +139,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         chrome.address.selectText(nil)
     }
 
-    @objc func submit() {
-        guard let url = Address.resolve(chrome.address.stringValue) else {
+    @objc func submit() { navigateFrom(chrome.address) }
+    @objc func submitSearch() { navigateFrom(chrome.search) }
+
+    private func navigateFrom(_ field: NSTextField) {
+        guard let url = Address.resolve(field.stringValue) else {
             NSSound.beep()
-            focusAddress()
+            field.selectText(nil)
             return
         }
         navigate(url.absoluteString)
@@ -169,8 +174,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     @objc func primaryAction() {
         guard let tab = current else { return }
-        if tab.url.isEmpty { focusAddress() }
-        else if let url = Address.webURL(tab.url) { navigate(url.absoluteString) }
+        if let url = Address.webURL(tab.url) { navigate(url.absoluteString) }
     }
 
     @objc func back() { page?.back() }
@@ -288,8 +292,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let blank = !failed && page == nil && tab.url.isEmpty
         chrome.detail.isHidden = blank
         chrome.shortcuts.isHidden = !blank
-        chrome.primary.imagePosition = blank ? .imageLeading : .noImage
-        chrome.primary.image = blank ? Design.icon("magnifyingglass", "Search") : nil
+        chrome.primary.isHidden = blank
+        chrome.searchBox.isHidden = !blank
         if failed {
             chrome.headline.stringValue = "Can’t open page"
             chrome.detail.stringValue = page?.failure ?? "Chromium could not start this tab."
@@ -297,7 +301,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         } else if page == nil {
             chrome.headline.stringValue = blank ? "Orbit" : "Tab asleep"
             chrome.detail.stringValue = blank ? "" : tab.title
-            chrome.primary.title = blank ? "  Search the web     ⌘L" : "Wake Tab"
+            chrome.primary.title = "Wake Tab"
         }
     }
 
@@ -332,7 +336,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         case 1 where page?.title == "42" && page?.loading == false:
             smokeStage = 2
             DispatchQueue.main.async {
-                self.navigate("http://127.0.0.1:\(port)/second")
+                self.chrome.address.stringValue = "http://127.0.0.1:\(port)/second"
+                self.submit()
             }
         case 2 where page?.title == "Second" && page?.canGoBack == true && page?.loading == false:
             smokeStage = 3
@@ -351,7 +356,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             smokeStage = 6
             DispatchQueue.main.async {
                 self.nextTab()
-                self.navigate("http://127.0.0.1:\(port)/second")
+                self.chrome.address.stringValue = "http://127.0.0.1:\(port)/second"
+                self.submit()
             }
         case 6 where page?.title == "Second" && page?.loading == false:
             smokeStage = 7

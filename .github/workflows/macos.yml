@@ -7,13 +7,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and test Orbit on Apple Silicon
         run: Scripts/verify.sh
         env:
           ORBIT_SCREENSHOTS: "ON"
       - name: Upload Orbit window captures
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Orbit-screenshots
           path: build/screenshots/orbit-*.png

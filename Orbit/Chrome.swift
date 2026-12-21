@@ -7,6 +7,8 @@ private final class FlippedView: NSView {
 
 final class Chrome: NSView {
     let address = NSTextField()
+    let search = NSTextField()
+    let searchBox = NSView()
     let back = Design.button("chevron.left", "Back", #selector(Browser.back))
     let forward = Design.button("chevron.right", "Forward", #selector(Browser.forward))
     let reload = Design.button("arrow.clockwise", "Reload", #selector(Browser.refresh))
@@ -75,21 +77,26 @@ final class Chrome: NSView {
         let left = group([toggle, back, forward])
         let right = group([sleep, share])
         let plus = group([add], tint: .systemBlue)
-        if #available(macOS 26.0, *) { add.contentTintColor = .white }
+        add.round(18)
+        add.layer?.backgroundColor = NSColor.systemBlue.cgColor
+        add.contentTintColor = .white
 
-        address.isBordered = false
-        address.focusRingType = .none
-        address.drawsBackground = false
-        address.font = .systemFont(ofSize: 14)
-        address.placeholderString = "Search or enter address"
-        address.setAccessibilityLabel("Search or enter address")
-        address.cell?.usesSingleLineMode = true
-        address.cell?.isScrollable = true
-        address.lineBreakMode = .byTruncatingTail
-        address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        address.target = owner
+        for input in [address, search] {
+            input.isBordered = false
+            input.focusRingType = .none
+            input.drawsBackground = false
+            input.font = .systemFont(ofSize: input === address ? 14 : 16)
+            input.placeholderString = input === address ? "Search or enter address" : "Search the web"
+            input.setAccessibilityLabel(input.placeholderString)
+            input.cell?.usesSingleLineMode = true
+            input.cell?.isScrollable = true
+            input.lineBreakMode = .byTruncatingTail
+            input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            input.target = owner
+            input.delegate = owner
+        }
         address.action = #selector(Browser.submit)
-        address.delegate = owner
+        search.action = #selector(Browser.submitSearch)
         location.contentTintColor = .secondaryLabelColor
         let field = NSView()
         location.place(in: field)
@@ -195,6 +202,27 @@ final class Chrome: NSView {
         primary.target = owner
         let holder = NSView()
         primary.fill(holder)
+        searchBox.fill(holder)
+        let lens = NSImageView(image: Design.icon("magnifyingglass", "Search", size: 17))
+        lens.contentTintColor = .secondaryLabelColor
+        lens.place(in: searchBox)
+        search.place(in: searchBox)
+        let go = Design.button("arrow.up.circle.fill", "Go", #selector(Browser.submitSearch), size: 25)
+        go.target = owner
+        go.contentTintColor = .systemBlue
+        go.place(in: searchBox)
+        NSLayoutConstraint.activate([
+            lens.leadingAnchor.constraint(equalTo: searchBox.leadingAnchor, constant: 18),
+            lens.centerYAnchor.constraint(equalTo: searchBox.centerYAnchor),
+            lens.widthAnchor.constraint(equalToConstant: 20),
+            search.leadingAnchor.constraint(equalTo: lens.trailingAnchor, constant: 10),
+            search.centerYAnchor.constraint(equalTo: searchBox.centerYAnchor),
+            search.trailingAnchor.constraint(equalTo: go.leadingAnchor, constant: -6),
+            go.widthAnchor.constraint(equalToConstant: 40),
+            go.heightAnchor.constraint(equalToConstant: 40),
+            go.trailingAnchor.constraint(equalTo: searchBox.trailingAnchor, constant: -6),
+            go.centerYAnchor.constraint(equalTo: searchBox.centerYAnchor)
+        ])
         let action = Design.glass(holder, radius: 25)
         action.heightAnchor.constraint(equalToConstant: 50).isActive = true
         let actionWidth = action.widthAnchor.constraint(equalToConstant: 440)

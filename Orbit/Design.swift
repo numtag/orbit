@@ -57,6 +57,12 @@ enum Design {
             glass.cornerRadius = radius
             glass.tintColor = tint
             glass.contentView = content
+            // Retain a subtle edge even when macOS uses an opaque material.
+            glass.wantsLayer = true
+            glass.layer?.cornerRadius = radius
+            glass.layer?.cornerCurve = .continuous
+            glass.layer?.borderWidth = 0.75
+            glass.layer?.borderColor = NSColor.white.withAlphaComponent(0.24).cgColor
             return glass
         }
         let material = NSVisualEffectView()
@@ -90,7 +96,6 @@ final class Aurora: NSView {
         }
         gradient(night ? [0x172953, 0x101831, 0x201941] : [0xc4e5ff, 0xe8f1ff, 0xddd9ff])?
             .draw(in: bounds, angle: 30)
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency { return }
 
         func glow(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ hex: Int, _ opacity: CGFloat) {
             let p = NSPoint(x: x * w, y: y * h)
@@ -137,7 +142,10 @@ final class OrbitMark: NSView {
         NSGradient(colors: [.systemCyan, .systemBlue, .systemIndigo])?
             .draw(in: sphere, angle: -55)
         NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(rect: NSRect(x: 0, y: 0, width: 112, height: 60)).addClip()
+        sphere.addClip()
+        let front = NSBezierPath(rect: NSRect(x: -10, y: -10, width: 132, height: 66))
+        front.transform(using: tilt)
+        front.addClip()
         NSColor.white.setStroke()
         ring.stroke()
         NSGraphicsContext.restoreGraphicsState()
