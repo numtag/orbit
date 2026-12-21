@@ -30,13 +30,42 @@ struct WindowCapture {
         config.ignoreShadowsSingleWindow = true
         config.showsCursor = false
         let filter = SCContentFilter(desktopIndependentWindow: target)
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
-            throw CaptureError.encoding
+        for attempt in 1...12 {
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            if scene != "new-tab" && !hasPageContent(bitmap) {
+                print("Waiting for Chromium to paint \(scene), attempt \(attempt)")
+                try await Task.sleep(for: .milliseconds(350))
+                continue
+            }
+            guard let png = bitmap.representation(using: .png, properties: [:]) else {
+                throw CaptureError.encoding
+            }
+            let url = directory.appendingPathComponent("orbit-\(scene)-\(mode).png")
+            try png.write(to: url, options: .atomic)
+            print("Captured \(url.lastPathComponent) (\(image.width) × \(image.height))")
+            return
         }
-        let url = directory.appendingPathComponent("orbit-\(scene)-\(mode).png")
-        try png.write(to: url, options: .atomic)
-        print("Captured \(url.lastPathComponent) (\(image.width) × \(image.height))")
+        throw CaptureError.pageTimeout
+    }
+
+    // A load callback can arrive before the composited frame after a tab switch.
+    // Sample only the central area of the Moonrise fixture, away from the toolbar
+    // and sidebar. Its sky, mountains and body must have distinct brightnesses.
+    private func hasPageContent(_ bitmap: NSBitmapImageRep) -> Bool {
+        var low: CGFloat = 1
+        var high: CGFloat = 0
+        for x in stride(from: 44, through: 72, by: 4) {
+            for y in stride(from: 26, through: 74, by: 3) {
+                guard let color = bitmap.colorAt(x: bitmap.pixelsWide * x / 100,
+                                                 y: bitmap.pixelsHigh * y / 100)?.usingColorSpace(.sRGB)
+                else { continue }
+                let value = (color.redComponent + color.greenComponent + color.blueComponent) / 3
+                low = min(low, value)
+                high = max(high, value)
+            }
+        }
+        return high - low > 0.18
     }
 
     enum CaptureError: Error { case missingWindow, encoding, pageTimeout }

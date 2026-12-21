@@ -318,6 +318,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                 throw WindowCapture.CaptureError.pageTimeout
             }
             newTab()
+            // Let AppKit present the new tab before switching back.
+            try await Task.sleep(for: .milliseconds(300))
             previousTab()
             try await capture.save(window, scene: "browsing")
             toggleSidebar()
