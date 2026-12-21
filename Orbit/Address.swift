@@ -11,7 +11,7 @@ enum Address {
         return url
     }
 
-    static func resolve(_ input: String) -> URL? {
+    static func resolve(_ input: String, provider: Provider = .duck) -> URL? {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         if text.lowercased().hasPrefix("http://") || text.lowercased().hasPrefix("https://") {
@@ -28,9 +28,12 @@ enum Address {
         // Never interpret a pasted script or a local file path as a navigation.
         if text.hasPrefix("/") || (URLComponents(string: text)?.scheme != nil) { return nil }
 
-        var query = URLComponents(string: "https://duckduckgo.com/")!
-        query.queryItems = [URLQueryItem(name: "q", value: text)]
-        query.percentEncodedQuery = query.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return query.url
+        return provider.search(text)
+    }
+
+    static func display(_ url: String, full: Bool) -> String {
+        guard !full, let value = webURL(url), let host = value.host else { return url }
+        let port = value.port.map { ":\($0)" } ?? ""
+        return (value.scheme?.lowercased() == "http" ? "http://" : "") + host + port
     }
 }

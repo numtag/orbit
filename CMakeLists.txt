@@ -13,7 +13,7 @@ if(ORBIT_TEST_HOST)
 endif()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "${ORBIT_MINIMUM_MACOS}" CACHE STRING "Orbit minimum macOS" FORCE)
 set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Orbit architecture" FORCE)
-project(Orbit VERSION 0.3.0 LANGUAGES C CXX Swift)
+project(Orbit VERSION 0.4.0 LANGUAGES C CXX Swift)
 if(NOT APPLE OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
   message(FATAL_ERROR "Use Scripts/build.sh on macOS")
 endif()
@@ -51,9 +51,10 @@ function(orbit_bundle target name identifier agent)
 endfunction()
 
 add_executable(Orbit MACOSX_BUNDLE Orbit/main.swift Orbit/Address.swift Orbit/Library.swift
-  Orbit/Browser.swift Orbit/Chrome.swift Orbit/Design.swift Orbit/Menus.swift)
+  Orbit/Application.swift Orbit/Browser.swift Orbit/Chrome.swift Orbit/Design.swift Orbit/Menus.swift
+  Orbit/Commands.swift Orbit/CommandBar.swift Orbit/Settings.swift Orbit/Tabs.swift Tests/BrowserSmoke.swift)
 orbit_bundle(Orbit Orbit "${ORBIT_IDENTIFIER}" false)
-target_link_libraries(Orbit PRIVATE OrbitEngine)
+target_link_libraries(Orbit PRIVATE OrbitEngine "-framework UniformTypeIdentifiers")
 set_target_properties(Orbit PROPERTIES
   XCODE_GENERATE_SCHEME YES
   XCODE_ATTRIBUTE_SWIFT_VERSION 6.0

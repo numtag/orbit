@@ -1,7 +1,7 @@
 import AppKit
 
 // CEF creates the NSApplication and invokes both callbacks on the main thread.
-var browser: Browser?
+var application: OrbitApp?
 let environment = ProcessInfo.processInfo.environment
 let smokePort = environment["ORBIT_SMOKE_PORT"].flatMap { UInt16($0) }
 #if ORBIT_TEST_HOST
@@ -24,15 +24,17 @@ do {
     }
     let result = OrbitRun(profile.chromium.path, {
         MainActor.assumeIsolated {
-            let controller = Browser(library: library, smokePort: smokePort)
-            browser = controller
+            let controller = OrbitApp(library: library, smokePort: smokePort)
+            application = controller
             controller.start()
         }
     }, {
-        MainActor.assumeIsolated { browser?.quit() }
+        MainActor.assumeIsolated { application?.quit() }
     })
     // Only reveal the folder after CefShutdown has released the live profile.
-    if result == 0 && browser?.showDataOnExit == true {
+    if result == 0 && application?.resetOnExit == true && smokePort == nil {
+        try FileManager.default.trashItem(at: profile.root, resultingItemURL: nil)
+    } else if result == 0 && application?.showDataOnExit == true {
         NSWorkspace.shared.activateFileViewerSelecting([profile.root])
     }
     exit(result)

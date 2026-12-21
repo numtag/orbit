@@ -28,8 +28,8 @@ class Fixture(BaseHTTPRequestHandler):
             </script>""",
             "/second": b"<title>Second</title>",
         }
-        if self.path == "/moonrise":
-            pages[self.path] = (Path(__file__).resolve().parents[1] / "Tests/Moonrise.html").read_bytes()
+        if self.path == "/reading":
+            pages[self.path] = (Path(__file__).resolve().parents[1] / "Tests/Reading.html").read_bytes()
         if self.path not in pages:
             self.send_error(404)
             return

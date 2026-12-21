@@ -4,6 +4,9 @@ struct Site: Codable, Equatable {
     let url: String
     let title: String
     var sleeping = false
+    var pinned: Bool?
+    var windowIndex: Int?
+    var selected: Bool?
     var label: String { title.isEmpty ? url : title }
 }
 
@@ -41,6 +44,7 @@ final class Library {
     private(set) var history: [Site]
     private(set) var session: Session?
     private(set) var appearance: Int
+    private(set) var preferences: Preferences
     struct Session: Codable {
         let tabs: [Site]
         let selected: Int
@@ -65,6 +69,7 @@ final class Library {
         history = try read("history.json") ?? []
         session = try read("session.json")
         appearance = try read("appearance.json") ?? 0
+        preferences = try read("preferences.json") ?? Preferences()
     }
 
     private func write<T: Encodable>(_ value: T, to name: String) -> Bool {
@@ -75,6 +80,12 @@ final class Library {
             reportError(error)
             return false
         }
+    }
+
+    func change(_ edit: (inout Preferences) -> Void) {
+        var updated = preferences
+        edit(&updated)
+        if updated != preferences && write(updated, to: "preferences.json") { preferences = updated }
     }
 
     func setAppearance(_ mode: Int) {
@@ -91,8 +102,18 @@ final class Library {
         if write(updated, to: "bookmarks.json") { bookmarks = updated }
     }
 
+    func mergeBookmarks(_ incoming: [Site]) {
+        var seen = Set(bookmarks.map(\.url))
+        var updated = bookmarks
+        for site in incoming {
+            guard let url = Address.webURL(site.url), seen.insert(url.absoluteString).inserted else { continue }
+            updated.append(Site(url: url.absoluteString, title: String(site.title.prefix(160))))
+        }
+        if write(updated, to: "bookmarks.json") { bookmarks = updated }
+    }
+
     func visit(_ site: Site) {
-        guard history.first != site else { return }
+        guard preferences.keepHistory, history.first != site else { return }
         var updated = history.filter { $0.url != site.url }
         updated.insert(site, at: 0)
         if updated.count > 200 { updated.removeLast(updated.count - 200) }
