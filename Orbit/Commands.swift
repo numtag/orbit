@@ -294,3 +294,44 @@ enum Suggestions {
         return results
     }
 }
+
+// Tab order never changes when a window resizes. Fill spare space on either
+// side of the selected address before spending a slot on the overflow menu.
+struct StripPlan {
+    let left: [Int]
+    let right: [Int]
+    let overflow: Bool
+
+    init(count: Int, selected: Int, pins: Int, leftWidth: Int, rightWidth: Int) {
+        let leading = max(0, leftWidth / 36)
+        let trailing = max(0, rightWidth / 36)
+        let hidden = count - 1 > leading + trailing
+        let rightLimit = max(0, trailing - (hidden ? 1 : 0))
+        let size = min(count - 1, leading + rightLimit)
+        let pinned = min(size, pins - (selected < pins ? 1 : 0))
+        let pinnedLeft = min(leading, pinned)
+        let near = max(0, selected - pins)
+        let regular = size - pinned
+        let start = max(pins, min(selected - max(0, leading - pinnedLeft), count - regular -
+            (selected >= pins ? 1 : 0)))
+        var visible: [Int] = []
+        for index in 0..<min(pins, pinned + 1) where index != selected && visible.count < pinned {
+            visible.append(index)
+        }
+        var index = start
+        while visible.count < size && index < count {
+            if index != selected { visible.append(index) }
+            index += 1
+        }
+        // Wrap before labels collapse to initials, as long as both sides have space.
+        let spareLeft = max(0, leftWidth - pinnedLeft * 36)
+        let spareRight = max(0, rightWidth - (hidden ? 36 : 0) - (pinned - pinnedLeft) * 36)
+        let ideal = min(regular, max(0, near - (start - pins)))
+        let readable = spareLeft / 76 + spareRight / 76 >= regular
+        let before = readable ? min(spareLeft / 76, max(regular - spareRight / 76, ideal)) : ideal
+        let split = min(leading, max(size - rightLimit, pinnedLeft + before))
+        left = Array(visible.prefix(split))
+        right = Array(visible.dropFirst(split))
+        overflow = hidden
+    }
+}

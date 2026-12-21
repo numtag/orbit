@@ -117,6 +117,9 @@ final class TabStrip: NSView {
 
     override func layout() {
         super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         guard location.superview === self else { return }
         let width = bounds.width
         let addressWidth = min(width, min(480, max(214, floor(width * 0.48))))
@@ -130,31 +133,19 @@ final class TabStrip: NSView {
         guard let selected = tabs.firstIndex(where: { $0.id == active }) else { return }
         let leftRoom = max(0, location.frame.minX - 6)
         let rightRoom = max(0, width - location.frame.maxX - 6)
-        let leftCapacity = Int(leftRoom / 36)
-        var left = Array(tabs[..<selected].prefix(leftCapacity).prefix(while: \.pinned))
-        var next = selected + 1
-        if tabs[selected].pinned {
-            while next < tabs.count, tabs[next].pinned {
-                if left.count < leftCapacity { left.append(tabs[next]) }
-                next += 1
-            }
-        } else {
-            left += tabs[..<selected].dropFirst(left.count).suffix(leftCapacity - left.count)
-        }
-        var right = Array(tabs.dropFirst(next).prefix(Int(rightRoom / 36)))
-        let needsOverflow = left.count + right.count < tabs.count - 1
+        let plan = StripPlan(count: tabs.count, selected: selected, pins: tabs.prefix(while: \.pinned).count,
+                             leftWidth: Int(leftRoom), rightWidth: Int(rightRoom))
+        let needsOverflow = plan.overflow
         overflow.isHidden = !needsOverflow
         if needsOverflow {
-            if rightRoom < 34 {
-                // Preserve access to all tabs even when customization leaves very little space.
+            if rightRoom < 36 {
                 location.frame = NSRect(x: 0, y: 1, width: max(0, width - 38), height: 34)
-                left.removeAll()
-                right.removeAll()
-            } else if right.count * 36 + 36 > Int(rightRoom) && !right.isEmpty {
-                right.removeLast()
             }
             overflow.frame = NSRect(x: width - 32, y: 3, width: 32, height: 30)
+            if rightRoom < 36 { return }
         }
+        let left = plan.left.map { tabs[$0] }
+        let right = plan.right.map { tabs[$0] }
         func drawGroup(_ group: [TabSummary], from start: CGFloat, available: CGFloat) {
             guard !group.isEmpty else { return }
             let pinned = group.filter(\.pinned).count
@@ -184,6 +175,12 @@ final class TabStrip: NSView {
 
 private final class SidebarTable: NSTableView {
     weak var sidebar: Sidebar?
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 && row(at: convert(event.locationInWindow, from: nil)) == -1 {
+            sidebar?.owner.window.toggleDesktopFill()
+        } else { super.mouseDown(with: event) }
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let index = row(at: convert(event.locationInWindow, from: nil))
@@ -274,7 +271,8 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
     func control(for action: Action) -> NSButton? { controls[action] }
     private var rows: [TabSummary?] = []
     private var syncing = false
-    var selectedID: UUID? { id(at: table.selectedRow) }
+    private(set) var selectedID: UUID?
+    var otherTabCount: Int { rows.compactMap { $0 }.count }
 
     init(owner: Browser) {
         self.owner = owner
@@ -286,12 +284,25 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 700))
         slot.place(in: view)
-        let footer = Design.stack([Action.sidebar, .new, .library, .downloads, .site, .settings].map {
+        let actions = Design.stack([Action.library, .new].map {
             let button = Design.rowButton($0, owner: owner)
+            if $0 == .library {
+                button.toolTip = "Library and Downloads"
+                button.setAccessibilityLabel("Library and Downloads")
+            }
             controls[$0] = button
             return button
-        }, spacing: 3)
+        }, spacing: 8)
+        let group = NSView()
+        let footer = Design.glass(group, radius: 18)
         footer.place(in: view)
+        actions.place(in: group)
+        NSLayoutConstraint.activate([
+            actions.centerXAnchor.constraint(equalTo: group.centerXAnchor),
+            actions.centerYAnchor.constraint(equalTo: group.centerYAnchor),
+            footer.widthAnchor.constraint(equalToConstant: 90),
+            footer.heightAnchor.constraint(equalToConstant: 36)
+        ])
 
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -308,6 +319,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         table.rowHeight = 33
         table.backgroundColor = .clear
         table.allowsMultipleSelection = false
+        table.allowsEmptySelection = true
         table.sidebar = self
         table.delegate = self
         table.dataSource = self
@@ -335,7 +347,9 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         let old = rows.map { $0?.id }
         let wasPinned = rows.dropFirst().first.flatMap { $0?.pinned }
         rows.removeAll(keepingCapacity: true)
-        for tab in tabs {
+        selectedID = active
+        // The sticky address field represents the active tab, including pinned tabs.
+        for tab in tabs where tab.id != active {
             if rows.isEmpty || rows.last.flatMap({ $0 })?.pinned != tab.pinned { rows.append(nil) }
             rows.append(tab)
         }
@@ -349,10 +363,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
                 }
             }
         }
-        if let active, let index = rows.firstIndex(where: { $0?.id == active }), table.selectedRow != index {
-            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-            table.scrollRowToVisible(index)
-        }
+        if table.selectedRow != -1 { table.deselectAll(nil) }
     }
 
     func id(at index: Int) -> UUID? { rows.indices.contains(index) ? rows[index]?.id : nil }
@@ -374,7 +385,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        if !syncing, let selectedID { owner.chooseTab(selectedID) }
+        if !syncing, let id = id(at: table.selectedRow) { owner.chooseTab(id) }
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {

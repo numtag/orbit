@@ -162,3 +162,23 @@ precondition(verified.preferences.binding(.pin) == KeyBinding("i", "⌥⌘"))
 let legacy = try JSONDecoder().decode(Site.self, from: Data(#"{"url":"https://example.org/","title":"Old","sleeping":true}"#.utf8))
 precondition(legacy.pinned == nil && legacy.sleeping)
 print("Verified local suggestion isolation, bookmark merge, window groups, pinning and preference persistence")
+
+for count in 1...28 {
+    for selected in 0..<count {
+        for pins in Set([0, 1, count / 2, count]) {
+            for (l, r) in [(0,0), (1,1), (2,5), (8,1), (0,6), (7,0), (4,4), (9,12)] {
+                let plan = StripPlan(count: count, selected: selected, pins: pins,
+                                     leftWidth: l * 36, rightWidth: r * 36)
+                let visible = plan.left + plan.right
+                let overflow = count - 1 > l + r
+                precondition(plan.overflow == overflow)
+                precondition(plan.left.count <= l && plan.right.count <= r)
+                precondition(visible.count == min(count - 1, l + max(0, r - (overflow ? 1 : 0))))
+                precondition(visible == Array(Set(visible)).sorted() && !visible.contains(selected))
+                precondition(visible.allSatisfy { (0..<count).contains($0) })
+                if !overflow { precondition(visible == (0..<count).filter { $0 != selected }) }
+            }
+        }
+    }
+}
+print("Verified compact tab spillover, order and capacity in both directions")

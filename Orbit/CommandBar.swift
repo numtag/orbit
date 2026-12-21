@@ -62,6 +62,8 @@ final class LocationBar: NSView {
     private var loading = false
     private var lastSymbol = ""
     private var fraction: Double = 0
+    private var displayedTab: UUID?
+    private var progressGeneration = 0
 
     init(owner: Browser) {
         reload = Design.button("arrow.clockwise", "Reload", owner, #selector(Browser.refresh), size: 13)
@@ -78,6 +80,7 @@ final class LocationBar: NSView {
         state.place(in: body)
         field.place(in: body)
         reload.place(in: body)
+        reload.wantsLayer = true
         field.isAddress = true
         NSLayoutConstraint.activate([
             state.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 5),
@@ -157,13 +160,39 @@ final class LocationBar: NSView {
         }
         field.toolTip = tab.url
         reload.isHidden = !canReload
-        if loading != tab.loading {
+        let changedTab = displayedTab != tab.id
+        displayedTab = tab.id
+        if loading != tab.loading || changedTab {
+            let finish = loading && !tab.loading && !changedTab && canReload &&
+                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            progressGeneration += 1
+            let generation = progressGeneration
             loading = tab.loading
+            reload.layer?.removeAnimation(forKey: "reload")
             Design.setSymbol(reload, loading ? "xmark" : "arrow.clockwise", loading ? "Stop" : "Reload")
-            fraction = 0
-            progress.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-            positionProgress(animated: false)
-            progress.isHidden = !loading
+            if finish {
+                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+                turn.fromValue = Double.pi * 1.2
+                turn.toValue = 0
+                turn.duration = 0.32
+                turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                reload.layer?.add(turn, forKey: "reload")
+                fraction = 1
+                positionProgress(animated: true)
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.26
+                    progress.animator().alphaValue = 0
+                } completionHandler: { [weak self] in
+                    guard let self, self.progressGeneration == generation else { return }
+                    self.progress.isHidden = true
+                }
+            } else {
+                fraction = 0
+                progress.alphaValue = 1
+                progress.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+                positionProgress(animated: false)
+                progress.isHidden = !loading
+            }
         }
         if loading { updateProgress(value) }
     }

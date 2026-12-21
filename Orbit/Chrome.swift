@@ -69,10 +69,12 @@ final class Chrome: NSObject {
     private var prefersSidebar = false
     private var sidebarObservation: NSKeyValueObservation?
     private let toolbar = NSToolbar(identifier: "Orbit.Compact")
+    private let sideToolbar = NSToolbar(identifier: "Orbit.Sidebar")
+    private static let divider = ToolbarID("Orbit.SidebarDivider")
     private static let workspace = ToolbarID("Orbit.Tabs")
     private static let optional: [Action] = [
-        .sidebar, .back, .forward, .reload, .site, .new, .library, .downloads, .share, .bookmark,
-        .privateTab, .sleep, .tabs, .reopen, .pin, .mute, .find, .history, .settings, .full, .commands
+        .sidebar, .back, .forward, .reload, .new, .library, .downloads, .share, .bookmark,
+        .privateTab, .sleep, .tabs, .reopen, .pin, .mute, .find, .history, .full, .commands
     ]
     private lazy var sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
     lazy var commands = CommandController(owner: owner, fields: [location.field, search])
@@ -107,6 +109,9 @@ final class Chrome: NSObject {
         window.contentMinSize = NSSize(width: 720, height: 460)
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
+        sideToolbar.delegate = self
+        sideToolbar.displayMode = .iconOnly
+        sideToolbar.autosavesConfiguration = false
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
@@ -228,7 +233,7 @@ final class Chrome: NSObject {
             favorites.isHidden = !blank || spotlight || tab.isPrivate || searchHeight.constant > 50
             if !favorites.isHidden { updateFavorites() }
         }
-        toolbar.validateVisibleItems()
+        window.toolbar?.validateVisibleItems()
     }
 
     private func updateFavorites() {
@@ -368,12 +373,23 @@ final class Chrome: NSObject {
         window.makeFirstResponder(nil)
         previewLink("")
         sideMode = !fullMode && prefersSidebar
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = 0
+        NSAnimationContext.current.allowsImplicitAnimation = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer {
+            CATransaction.commit()
+            NSAnimationContext.endGrouping()
+        }
         let compact = !fullMode && !sideMode
         window.titlebarAppearsTransparent = !compact
-        toolbar.isVisible = compact
+        sidebarItem.isCollapsed = !sideMode
+        let target = fullMode ? nil : (sideMode ? sideToolbar : toolbar)
+        if window.toolbar !== target { window.toolbar = target }
+        window.toolbarStyle = .unified
         (compact ? fullTop : normalTop)?.isActive = false
         (compact ? normalTop : fullTop)?.isActive = true
-        sidebarItem.isCollapsed = !sideMode
         if sideMode {
             if location.superview !== sidebar.slot {
                 location.removeFromSuperview()
@@ -435,17 +451,24 @@ final class Chrome: NSObject {
 
 extension Chrome: NSToolbarDelegate {
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [ToolbarID] {
-        [Self.workspace, .space, .flexibleSpace] + Self.optional.map { ToolbarID($0.rawValue) }
+        if toolbar === sideToolbar { return toolbarDefaultItemIdentifiers(toolbar) }
+        return [Self.workspace, .space, .flexibleSpace] + Self.optional.map { ToolbarID($0.rawValue) }
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [ToolbarID] {
-        [Self.workspace, ToolbarID("sidebar"), ToolbarID("site"), ToolbarID("new")]
+        if toolbar === sideToolbar {
+            return [.flexibleSpace, ToolbarID("sidebar"), Self.divider, .flexibleSpace]
+        }
+        return [Self.workspace, ToolbarID("sidebar"), ToolbarID("new")]
     }
 
-    func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<ToolbarID> { [Self.workspace] }
+    func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<ToolbarID> { toolbar === sideToolbar ? [] : [Self.workspace] }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: ToolbarID,
                  willBeInsertedIntoToolbar inserted: Bool) -> NSToolbarItem? {
+        if identifier == Self.divider {
+            return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: split.splitView, dividerIndex: 0)
+        }
         let item = NSToolbarItem(itemIdentifier: identifier)
         if identifier == Self.workspace {
             item.label = "Tabs and Command Bar"
@@ -483,7 +506,7 @@ extension Chrome: NSToolbarDelegate {
     func toolbarDidRemoveItem(_ notification: Notification) { saveToolbar() }
 
     private func saveToolbar() {
-        guard ready, !savingLayout else { return }
+        guard ready, !savingLayout, !sideMode, !fullMode else { return }
         savingLayout = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }

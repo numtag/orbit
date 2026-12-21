@@ -78,6 +78,21 @@ enum Design {
 
 final class BrowserWindow: NSWindow {
     weak var browser: Browser?
+    private var frameBeforeFill: NSRect?
+
+    func toggleDesktopFill() {
+        guard !styleMask.contains(.fullScreen), let screen else { return }
+        let area = screen.visibleFrame
+        let filled = abs(frame.width - area.width) < 2 && abs(frame.height - area.height) < 2
+        if filled {
+            let previous = frameBeforeFill ?? area.insetBy(dx: area.width * 0.08, dy: area.height * 0.08)
+            frameBeforeFill = nil
+            setFrame(constrainFrameRect(previous, to: screen), display: true, animate: false)
+        } else {
+            frameBeforeFill = frame
+            setFrame(area, display: true, animate: false)
+        }
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if let browser, attachedSheet == nil {
@@ -90,6 +105,14 @@ final class BrowserWindow: NSWindow {
                 return
             case .keyDown where event.keyCode == 53:
                 if browser.chrome.escape() { return }
+            case .leftMouseDown where event.clickCount == 2 && browser.chrome.sideMode:
+                let point = event.locationInWindow
+                let sidebar = browser.chrome.sidebar.view
+                if point.y >= frame.height - 48, point.x > 88, point.x < sidebar.bounds.width - 58 {
+                    toggleDesktopFill()
+                    return
+                }
+                browser.chrome.commands.outsideClick(event)
             case .leftMouseDown, .rightMouseDown:
                 browser.chrome.commands.outsideClick(event)
             default: break
