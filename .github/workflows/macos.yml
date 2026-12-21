@@ -8,7 +8,6 @@ jobs:
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-      ORBIT_SCREENSHOTS: "ON"
     steps:
       - uses: actions/checkout@v7
       - name: Check macOS host and toolchain
@@ -18,15 +17,19 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           python3 Scripts/check_macos.py runner >> "$GITHUB_OUTPUT"
-      - name: Test addresses and library persistence
-        run: Scripts/test.sh
+      - name: Test addresses, library persistence and AppKit controls
+        run: Scripts/test.sh --appkit
       - name: Build and verify arm64 app and helpers
+        env:
+          ORBIT_SCREENSHOTS: ${{ steps.runtime.outputs.can_launch == 'true' && 'ON' || 'OFF' }}
         run: Scripts/build.sh
       - name: Report build-only verification on older hosts
         if: steps.runtime.outputs.can_launch == 'false'
         run: echo "::notice::Runner macOS is below $(<.macos-version). Launch tests and screenshots require a newer host."
       - name: Test Chromium and capture Orbit windows
         if: steps.runtime.outputs.can_launch == 'true'
+        env:
+          ORBIT_SCREENSHOTS: "ON"
         run: python3 Scripts/smoke.py
       - name: Upload Orbit window captures
         if: steps.runtime.outputs.can_launch == 'true'

@@ -32,7 +32,7 @@ private final class Tab {
 }
 
 @MainActor
-final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate, ControlActions {
     private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1150, height: 740),
                                   styleMask: [.titled, .resizable, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)

@@ -144,7 +144,8 @@ final class Chrome: NSView {
         appearance.font = .systemFont(ofSize: 13, weight: .medium)
         appearance.alignment = .left
         appearance.place(in: sidebarContent)
-        let arrows = NSImageView(image: Design.icon("chevron.up.chevron.down", "Choose", size: 11))
+        let arrows = NSImageView()
+        arrows.image = Design.icon("chevron.up.chevron.down", "Choose", size: 11)
         arrows.contentTintColor = .secondaryLabelColor
         arrows.place(in: sidebarContent)
         let separator = NSBox()
@@ -204,7 +205,8 @@ final class Chrome: NSView {
         let holder = NSView()
         primary.fill(holder)
         searchBox.fill(holder)
-        let lens = NSImageView(image: Design.icon("magnifyingglass", "Search", size: 17))
+        let lens = NSImageView()
+        lens.image = Design.icon("magnifyingglass", "Search", size: 17)
         lens.contentTintColor = .secondaryLabelColor
         lens.place(in: searchBox)
         search.place(in: searchBox)
@@ -281,70 +283,5 @@ final class Chrome: NSView {
             reload.setAccessibilityLabel(label)
         }
         if address.currentEditor() == nil && address.stringValue != url { address.stringValue = url }
-    }
-}
-
-final class TabRow: NSView {
-    let label: NSButton
-    let close = Design.button("xmark", "Close Tab", #selector(Browser.closeRow(_:)), size: 11)
-    private var currentSymbol = ""
-    var selected = false {
-        didSet {
-            guard selected != oldValue else { return }
-            label.font = .systemFont(ofSize: 13, weight: selected ? .semibold : .regular)
-            label.contentTintColor = selected ? .systemBlue : .secondaryLabelColor
-            needsDisplay = true
-        }
-    }
-
-    init(owner: Browser) {
-        label = NSButton(title: "", target: owner, action: #selector(Browser.choose(_:)))
-        super.init(frame: .zero)
-        label.isBordered = false
-        label.alignment = .left
-        label.imagePosition = .imageLeading
-        label.font = .systemFont(ofSize: 13)
-        label.lineBreakMode = .byTruncatingTail
-        label.contentTintColor = .secondaryLabelColor
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        label.place(in: self)
-        close.target = owner
-        close.contentTintColor = .secondaryLabelColor
-        close.place(in: self)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 42),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
-            label.trailingAnchor.constraint(equalTo: close.leadingAnchor),
-            label.topAnchor.constraint(equalTo: topAnchor),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor),
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            close.widthAnchor.constraint(equalToConstant: 30),
-            close.heightAnchor.constraint(equalToConstant: 30),
-            close.centerYAnchor.constraint(equalTo: centerYAnchor)
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func update(title: String, url: String, symbol: String) {
-        let text = "  " + title
-        if label.title != text {
-            label.title = text
-            label.setAccessibilityLabel(title)
-        }
-        if label.toolTip != url { label.toolTip = url }
-        if currentSymbol != symbol {
-            currentSymbol = symbol
-            label.image = Design.icon(symbol, "Tab")
-        }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard selected else { return }
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
-        NSColor.white.withAlphaComponent(dark ? 0.16 : 0.78).setFill()
-        path.fill()
-        NSColor.white.withAlphaComponent(dark ? 0.13 : 0.85).setStroke()
-        path.stroke()
     }
 }

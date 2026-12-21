@@ -50,12 +50,12 @@ Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use 
 ## Checks
 
 ```sh
-Scripts/test.sh
+Scripts/test.sh --appkit
 # After building on macOS, quit any running Orbit instance first.
 python3 Scripts/smoke.py
 ```
 
-The Swift tests cover address parsing, search and library persistence. The smoke test launches the app against a temporary loopback HTTP server. It checks JavaScript, navigation, viewport size, tab switching, sidebar row reuse, sleep and wake, bookmarks, private storage isolation and clean shutdown.
+The Swift tests cover address parsing, search and library persistence. The `--appkit` option also checks the native glass view, sidebar row updates, button actions and shortcut symbols independently of Chromium. The smoke test launches the app against a temporary loopback HTTP server. It checks JavaScript, navigation, viewport size, tab switching, sidebar row reuse, sleep and wake, bookmarks, private storage isolation and clean shutdown.
 
 The macOS workflow builds with Xcode 27.3. It verifies the signatures, the arm64 architecture of Orbit and CEF, and the minimum macOS version in the app and all five helpers. `.macos-version` sets the deployment target. If the runner has a newer SDK than its operating system, the build can succeed even when the app cannot launch. CI explicitly skips the smoke test and screenshots on hosts below macOS 27.3.
 

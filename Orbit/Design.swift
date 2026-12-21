@@ -28,6 +28,13 @@ extension NSView {
 }
 
 @MainActor
+@objc protocol ControlActions: AnyObject {
+    func openShortcut(_ sender: NSButton)
+    func choose(_ sender: NSButton)
+    func closeRow(_ sender: NSButton)
+}
+
+@MainActor
 enum Design {
     static func font(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
         let base = NSFont.systemFont(ofSize: size, weight: weight)
@@ -35,14 +42,15 @@ enum Design {
         return NSFont(descriptor: rounded, size: size) ?? base
     }
 
-    static func icon(_ name: String, _ label: String, size: CGFloat = 15) -> NSImage {
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: label)
-            ?? NSImage(named: NSImage.applicationIconName)!
-        return image.withSymbolConfiguration(.init(pointSize: size, weight: .medium)) ?? image
+    static func icon(_ name: String, _ label: String, size: CGFloat = 15) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: label)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .medium))
     }
 
     static func button(_ symbol: String, _ label: String, _ action: Selector, size: CGFloat = 15) -> NSButton {
-        let button = NSButton(image: icon(symbol, label, size: size), target: nil, action: action)
+        let button = NSButton(title: "", target: nil, action: action)
+        button.imagePosition = .imageOnly
+        button.image = icon(symbol, label, size: size)
         button.isBordered = false
         button.toolTip = label
         button.setAccessibilityLabel(label)
@@ -153,16 +161,20 @@ enum Shortcut: Int, CaseIterable {
 
 // Draw the tile and label together so the entire shortcut is one keyboard and click target.
 final class ShortcutButton: NSButton {
-    init(_ shortcut: Shortcut, owner: Browser) {
+    init(_ shortcut: Shortcut, owner: ControlActions) {
         super.init(frame: .zero)
         let item = shortcut.item
         tag = shortcut.rawValue
         title = item.name
+        let configuration = NSImage.SymbolConfiguration(pointSize: 22, weight: .medium)
+            .applying(.init(paletteColors: [.white]))
+        image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.name)?
+            .withSymbolConfiguration(configuration)
         isBordered = false
         toolTip = item.address
         setAccessibilityLabel(item.name)
         target = owner
-        action = #selector(Browser.openShortcut(_:))
+        action = #selector(ControlActions.openShortcut(_:))
         widthAnchor.constraint(equalToConstant: 78).isActive = true
         heightAnchor.constraint(equalToConstant: 84).isActive = true
     }
@@ -177,16 +189,11 @@ final class ShortcutButton: NSButton {
         NSGradient(starting: top, ending: item.color)?.draw(in: path, angle: 90)
         NSColor.white.withAlphaComponent(0.35).setStroke()
         path.stroke()
-        let symbol = Design.icon(item.symbol, item.name, size: 22)
-        let image = NSImage(size: symbol.size, flipped: false) { rect in
-            symbol.draw(in: rect)
-            NSColor.white.setFill()
-            rect.fill(using: .sourceAtop)
-            return true
+        if let image {
+            let origin = NSPoint(x: tile.midX - image.size.width / 2, y: tile.midY - image.size.height / 2)
+            image.draw(in: NSRect(origin: origin, size: image.size), from: .zero,
+                       operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        let origin = NSPoint(x: tile.midX - image.size.width / 2, y: tile.midY - image.size.height / 2)
-        image.draw(in: NSRect(origin: origin, size: image.size), from: .zero,
-                   operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         let label = NSAttributedString(string: item.name, attributes: [
             .font: Design.font(12, .medium), .foregroundColor: NSColor.labelColor
         ])
@@ -195,5 +202,70 @@ final class ShortcutButton: NSButton {
             NSColor.black.withAlphaComponent(0.2).setFill()
             path.fill()
         }
+    }
+}
+
+final class TabRow: NSView {
+    let label: NSButton
+    let close = Design.button("xmark", "Close Tab", #selector(ControlActions.closeRow(_:)), size: 11)
+    private var currentSymbol = ""
+    var selected = false {
+        didSet {
+            guard selected != oldValue else { return }
+            label.font = .systemFont(ofSize: 13, weight: selected ? .semibold : .regular)
+            label.contentTintColor = selected ? .systemBlue : .secondaryLabelColor
+            needsDisplay = true
+        }
+    }
+
+    init(owner: ControlActions) {
+        label = NSButton(title: "", target: owner, action: #selector(ControlActions.choose(_:)))
+        super.init(frame: .zero)
+        label.isBordered = false
+        label.alignment = .left
+        label.imagePosition = .imageLeading
+        label.font = .systemFont(ofSize: 13)
+        label.lineBreakMode = .byTruncatingTail
+        label.contentTintColor = .secondaryLabelColor
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.place(in: self)
+        close.target = owner
+        close.contentTintColor = .secondaryLabelColor
+        close.place(in: self)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 42),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
+            label.trailingAnchor.constraint(equalTo: close.leadingAnchor),
+            label.topAnchor.constraint(equalTo: topAnchor),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor),
+            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            close.widthAnchor.constraint(equalToConstant: 30),
+            close.heightAnchor.constraint(equalToConstant: 30),
+            close.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(title: String, url: String, symbol: String) {
+        let text = "  " + title
+        if label.title != text {
+            label.title = text
+            label.setAccessibilityLabel(title)
+        }
+        if label.toolTip != url { label.toolTip = url }
+        if currentSymbol != symbol {
+            currentSymbol = symbol
+            label.image = Design.icon(symbol, "Tab")
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard selected else { return }
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
+        NSColor.white.withAlphaComponent(dark ? 0.16 : 0.78).setFill()
+        path.fill()
+        NSColor.white.withAlphaComponent(dark ? 0.13 : 0.85).setStroke()
+        path.stroke()
     }
 }

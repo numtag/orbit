@@ -17,8 +17,8 @@ fi
 cmake --version
 python3 --version
 python3 Scripts/check_macos.py host
-echo "Testing addresses, search and library persistence"
-Scripts/test.sh
+echo "Testing addresses, search, library persistence and AppKit controls"
+Scripts/test.sh --appkit
 echo "Building and verifying the local app"
 Scripts/build.sh
 echo "Testing navigation, tab sleep, wake and shutdown"

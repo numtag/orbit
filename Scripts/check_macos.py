@@ -8,7 +8,8 @@ import sys
 
 
 def version(value):
-    return tuple(int(part) for part in value.split(".")[:2])
+    parts = tuple(int(part) for part in value.split("."))
+    return parts + (0,) * (3 - len(parts))
 
 
 def verify_bundle(app, minimum):
