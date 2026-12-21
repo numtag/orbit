@@ -9,10 +9,9 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
     private(set) var quitting = false
     private(set) var showDataOnExit = false
     private(set) var resetOnExit = false
-    private var parked: Browser?
     weak var lastMain: Browser?
     lazy var settings = SettingsController(app: self)
-    var active: Browser? { windows.first(where: { $0.window.isMainWindow }) ?? lastMain ?? windows.last ?? parked }
+    var active: Browser? { windows.first(where: { $0.window.isMainWindow }) ?? lastMain ?? windows.last }
 
     init(library: Library, smokePort: UInt16?) {
         self.library = library
@@ -60,7 +59,6 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
         let previous = active?.window.frame
         windows.append(browser)
         browser.start(sites: sites, selected: selected, previous: previous)
-        parked = nil
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -92,19 +90,16 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
     }
 
     func finished(_ browser: Browser) {
-        browser.window.orderOut(nil)
         browser.window.delegate = nil
         browser.window.browser = nil
+        browser.window.close()
         windows.removeAll { $0 === browser }
         if lastMain === browser { lastMain = nil }
         if quitting {
             if windows.isEmpty { finish() }
             else { windows.last?.closeAll() }
-        } else if windows.isEmpty {
-            parked = browser
-            browser.installMenus()
         } else {
-            active?.installMenus()
+            refreshMenus()
         }
     }
 
@@ -112,7 +107,6 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
     func clearHistory() -> Bool {
         guard library.clearHistory() else { return false }
         windows.forEach { $0.forgetClosedTabs() }
-        parked?.forgetClosedTabs()
         return true
     }
 

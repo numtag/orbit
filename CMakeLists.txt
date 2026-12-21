@@ -76,7 +76,9 @@ foreach(entry IN LISTS CEF_HELPER_APP_SUFFIXES)
   target_link_libraries(${helper} PRIVATE libcef_dll_wrapper ${CEF_STANDARD_LIBS})
   add_dependencies(Orbit ${helper})
   add_custom_command(TARGET Orbit POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_directory
-    "$<TARGET_BUNDLE_DIR:${helper}>" "${app}/Contents/Frameworks/Orbit Helper${label}.app" VERBATIM)
+    "$<TARGET_BUNDLE_DIR:${helper}>" "${app}/Contents/Frameworks/Orbit Helper${label}.app"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+    "${app}/Contents/Frameworks/Orbit Helper${label}.app/Contents/Resources" VERBATIM)
 endforeach()
 add_custom_command(TARGET Orbit POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${app}/Contents/Resources"

@@ -23,6 +23,40 @@ extension KeyBinding {
     }
 }
 
+extension OrbitApp {
+    func refreshMenus() {
+        if let active {
+            active.installMenus()
+            return
+        }
+        // The last window can release its toolbar, table cells and page addresses.
+        // Keep window creation and Settings available in the app's main menu.
+        for root in NSApp.mainMenu?.items ?? [] {
+            for item in root.submenu?.items ?? [] {
+                guard let name = item.representedObject as? String, let action = Action(rawValue: name) else { continue }
+                let binding = library.preferences.binding(action)
+                item.keyEquivalent = binding?.key ?? ""
+                item.keyEquivalentModifierMask = binding?.mask ?? []
+                item.target = self
+                switch action {
+                case .new: item.action = #selector(newWindow)
+                case .privateTab: item.action = #selector(privateWindow)
+                case .settings: item.action = #selector(showSettings)
+                case .close:
+                    item.target = nil
+                    item.action = #selector(NSWindow.performClose(_:))
+                    item.title = "Close"
+                default:
+                    item.target = nil
+                    item.action = nil
+                    item.state = .off
+                    item.title = action.title
+                }
+            }
+        }
+    }
+}
+
 extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation {
     @discardableResult
     private func item(_ menu: NSMenu, _ title: String, _ selector: Selector,
@@ -142,22 +176,26 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         }
     }
 
+    func actionTitle(_ action: Action) -> String {
+        switch action {
+        case .full: return chrome.fullMode ? "Leave Full Mode" : "Enter Full Mode"
+        case .sidebar: return chrome.sideMode ? "Hide Sidebar" : "Show Sidebar"
+        case .pin: return current?.pinned == true ? "Unpin Tab" : "Pin Tab"
+        case .sleep: return current?.sleeping == true ? "Wake Tab" : "Put Tab to Sleep…"
+        case .reload: return page?.loading == true ? "Stop" : "Reload"
+        case .mute: return page?.muted == true ? "Unmute Tab" : "Mute Tab"
+        case .bookmark:
+            return library.bookmarks.contains { $0.url == current?.url } ? "Remove Bookmark" : "Bookmark This Page"
+        default: return action.title
+        }
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(menuAction(_:)):
             guard let raw = menuItem.representedObject as? String, let command = Action(rawValue: raw) else { return false }
-            switch command {
-            case .full: menuItem.title = chrome.fullMode ? "Leave Full Mode" : "Enter Full Mode"
-            case .sidebar: menuItem.title = chrome.sideMode ? "Hide Sidebar" : "Show Sidebar"
-            case .compact: menuItem.state = !chrome.sideMode && !chrome.fullMode ? .on : .off
-            case .pin: menuItem.title = current?.pinned == true ? "Unpin Tab" : "Pin Tab"
-            case .sleep: menuItem.title = current?.sleeping == true ? "Wake Tab" : "Put Tab to Sleep…"
-            case .reload: menuItem.title = page?.loading == true ? "Stop" : "Reload"
-            case .mute: menuItem.title = page?.muted == true ? "Unmute Tab" : "Mute Tab"
-            case .bookmark:
-                menuItem.title = library.bookmarks.contains { $0.url == current?.url } ? "Remove Bookmark" : "Bookmark This Page"
-            default: break
-            }
+            menuItem.title = actionTitle(command)
+            if command == .compact { menuItem.state = !chrome.sideMode && !chrome.fullMode ? .on : .off }
             if command == .close && NSApp.keyWindow !== window { return NSApp.keyWindow != nil }
             return canPerform(command)
         case #selector(numbered(_:)): return !tabs.isEmpty && (menuItem.tag == 9 || menuItem.tag <= tabs.count)
@@ -192,10 +230,6 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
             return
         }
         guard canPerform(action) else { NSSound.beep(); return }
-        if current == nil && (action == .new || action == .privateTab) {
-            if action == .new { app.newWindow() } else { app.privateWindow() }
-            return
-        }
         switch action {
         case .new: newTab()
         case .privateTab: privateTab()

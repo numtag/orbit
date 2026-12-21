@@ -36,7 +36,7 @@ struct WindowCapture {
         for attempt in 1...12 {
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let bitmap = NSBitmapImageRep(cgImage: image)
-            if ["sidebar", "compact", "full"].contains(scene) && !hasPageContent(bitmap) {
+            if ["sidebar", "compact", "full", "loading"].contains(scene) && !hasPageContent(bitmap) {
                 print("Waiting for Chromium to paint \(scene), attempt \(attempt)")
                 try await Task.sleep(for: .milliseconds(350))
                 continue

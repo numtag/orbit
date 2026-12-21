@@ -120,25 +120,37 @@ final class TabStrip: NSView {
         guard location.superview === self else { return }
         let width = bounds.width
         let addressWidth = min(width, min(480, max(214, floor(width * 0.48))))
-        let side = floor((width - addressWidth) / 2)
-        location.frame = NSRect(x: side, y: (bounds.height - 34) / 2, width: addressWidth, height: 34)
+        // Balance against the window center even when the user adds items to just one side.
+        let middle = window.map { convert(NSPoint(x: $0.frame.width / 2, y: 0), from: nil).x } ?? width / 2
+        let reserve = min(42, (width - addressWidth) / 2)
+        let origin = min(width - addressWidth - reserve, max(reserve, floor(middle - addressWidth / 2)))
+        location.frame = NSRect(x: origin, y: (bounds.height - 34) / 2, width: addressWidth, height: 34)
         var used = 0
         defer { for button in buttons.dropFirst(used) where !button.isHidden { button.isHidden = true } }
         guard let selected = tabs.firstIndex(where: { $0.id == active }) else { return }
-        let room = max(0, side - 6)
-        let leftCapacity = Int(room / 36)
+        let leftRoom = max(0, location.frame.minX - 6)
+        let rightRoom = max(0, width - location.frame.maxX - 6)
+        let leftCapacity = Int(leftRoom / 36)
         var left = Array(tabs[..<selected].prefix(leftCapacity).prefix(while: \.pinned))
-        left += tabs[..<selected].dropFirst(left.count).suffix(leftCapacity - left.count)
-        var right = Array(tabs.dropFirst(selected + 1).prefix(Int(room / 36)))
+        var next = selected + 1
+        if tabs[selected].pinned {
+            while next < tabs.count, tabs[next].pinned {
+                if left.count < leftCapacity { left.append(tabs[next]) }
+                next += 1
+            }
+        } else {
+            left += tabs[..<selected].dropFirst(left.count).suffix(leftCapacity - left.count)
+        }
+        var right = Array(tabs.dropFirst(next).prefix(Int(rightRoom / 36)))
         let needsOverflow = left.count + right.count < tabs.count - 1
         overflow.isHidden = !needsOverflow
         if needsOverflow {
-            if room < 34 {
+            if rightRoom < 34 {
                 // Preserve access to all tabs even when customization leaves very little space.
                 location.frame = NSRect(x: 0, y: 1, width: max(0, width - 38), height: 34)
                 left.removeAll()
                 right.removeAll()
-            } else if right.count * 36 + 36 > Int(room) && !right.isEmpty {
+            } else if right.count * 36 + 36 > Int(rightRoom) && !right.isEmpty {
                 right.removeLast()
             }
             overflow.frame = NSRect(x: width - 32, y: 3, width: 32, height: 30)
@@ -165,8 +177,8 @@ final class TabStrip: NSView {
                 x += slot
             }
         }
-        drawGroup(left, from: 0, available: room)
-        drawGroup(right, from: location.frame.maxX + 6, available: room - (needsOverflow ? 36 : 0))
+        drawGroup(left, from: 0, available: leftRoom)
+        drawGroup(right, from: location.frame.maxX + 6, available: rightRoom - (needsOverflow ? 36 : 0))
     }
 }
 

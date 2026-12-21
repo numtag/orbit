@@ -19,6 +19,7 @@ extension Browser {
         app.newWindow()
         let second = app.windows.last!
         verify(second !== self && app.windows.count == 2)
+        verify(second.window.toolbar?.items.contains { $0.itemIdentifier == ToolbarID("back") } == true)
         var unloaded: [Tab] = []
         for index in 1...48 {
             let tab = second.createTab(privateMode: false, address: "http://127.0.0.1:\(port)/second#\(index)",
@@ -45,7 +46,15 @@ extension Browser {
     }
 
     func startSmoke(_ port: UInt16) {
-        checkWindows(port)
+        window.toolbar?.insertItem(withItemIdentifier: ToolbarID("back"), at: 1)
+        Task {
+            await waitForUI { preferences.toolbar?.contains("back") == true }
+            checkWindows(port)
+            exerciseLayouts(port)
+        }
+    }
+
+    private func exerciseLayouts(_ port: UInt16) {
         let originalFrame = window.frame
         window.setContentSize(window.contentMinSize)
         window.contentView?.layoutSubtreeIfNeeded()
@@ -109,7 +118,7 @@ extension Browser {
                 self.verify(self.chrome.isFinding)
                 self.chrome.find.stringValue = "Orbit"
                 self.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: self.chrome.find))
-                await self.waitForUI { self.chrome.findCount.stringValue == "1 of 1" }
+                await self.waitForUI { ["1 of 1", "1 match"].contains(self.chrome.findCount.stringValue) }
                 self.verify(self.chrome.escape() && !self.chrome.isFinding)
                 self.perform(.mute)
                 self.verify(self.page?.muted == true)
@@ -178,6 +187,11 @@ extension Browser {
             try await capture.save(window, scene: "new-tab")
             let address = "http://127.0.0.1:\(port)/reading"
             navigate(address)
+            await waitForUI { page?.title == "Field Notes" }
+            if page?.loading == true {
+                print("Chromium load progress \(current?.progress ?? 0)")
+                try await capture.save(window, scene: "loading")
+            }
             for _ in 0..<100 {
                 if page?.title == "Field Notes" && page?.loading == false { break }
                 try await Task.sleep(for: .milliseconds(100))

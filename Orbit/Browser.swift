@@ -44,6 +44,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     lazy var chrome = Chrome(owner: self)
     private(set) var tabs: [Tab] = []
     private(set) var current: Tab?
+    private weak var lastRegular: Tab?
     private var summaries: [TabSummary] = []
     var page: OrbitPage? { current?.page }
     var library: Library { app.library }
@@ -103,12 +104,14 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     func sessionTabs(index: Int) -> [Site] {
-        tabs.filter { !$0.isPrivate }.map { tab in
+        let regular = tabs.filter { !$0.isPrivate }
+        let selected = regular.first(where: { $0 === lastRegular }) ?? regular.first
+        return regular.map { tab in
             var site = tab.site ?? Site(url: "", title: "")
             site.sleeping = tab.sleeping
             site.pinned = tab.pinned
             site.windowIndex = index
-            site.selected = tab === current
+            site.selected = tab === selected
             return site
         }
     }
@@ -153,6 +156,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             current?.host?.isHidden = true
             current = tab
         }
+        if !tab.isPrivate { lastRegular = tab }
         if tab.deferred {
             tab.deferred = false
             navigate(tab.savedURL)
@@ -252,8 +256,11 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                 if tab === self.current { self.chrome.location.updateProgress(value) }
             }
             engine.matches = { [weak self, weak tab] active, count in
-                guard let self, let tab, tab === self.current else { return }
-                self.chrome.findCount.stringValue = count > 0 ? "\(active) of \(count)" : "No matches"
+                guard let self, let tab, tab === self.current, self.chrome.isFinding,
+                      !self.chrome.find.stringValue.isEmpty else { return }
+                if count == 0 { self.chrome.findCount.stringValue = "No matches" }
+                else if active > 0 { self.chrome.findCount.stringValue = "\(active) of \(count)" }
+                else { self.chrome.findCount.stringValue = count == 1 ? "1 match" : "\(count) matches" }
             }
             engine.openTab = { [weak self, weak tab] target, background in
                 guard let self, !self.closing, let tab, let url = Address.webURL(target) else { return }
@@ -290,9 +297,16 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     func suggestions(_ query: String) -> [Suggestion] {
-        Suggestions.matches(query, tabs: summaries, selected: current?.id,
-                            privateMode: current?.isPrivate == true, bookmarks: library.bookmarks,
-                            history: library.history, preferences: preferences)
+        let choices = Suggestions.matches(query, tabs: summaries, selected: current?.id,
+                                          privateMode: current?.isPrivate == true, bookmarks: library.bookmarks,
+                                          history: library.history, preferences: preferences)
+        return choices.compactMap { choice in
+            guard case .action(let action) = choice.target else { return choice }
+            guard canPerform(action) else { return nil }
+            let hint = preferences.binding(action).map { "   " + $0.label } ?? ""
+            return Suggestion(title: actionTitle(action), detail: choice.detail + hint,
+                              symbol: choice.symbol, target: choice.target)
+        }
     }
 
     func accept(_ destination: Destination) {

@@ -415,6 +415,7 @@ final class Chrome: NSObject {
     func resizeToolbar() {
         let count = max(0, toolbar.items.count - 1)
         strip.preferredWidth = max(260, window.frame.width - 132 - CGFloat(count) * 42)
+        strip.needsLayout = true
     }
 
     func anchor(_ action: Action) -> NSView {
@@ -438,7 +439,7 @@ extension Chrome: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [ToolbarID] {
-        [ToolbarID("sidebar"), Self.workspace, ToolbarID("site"), ToolbarID("new")]
+        [Self.workspace, ToolbarID("sidebar"), ToolbarID("site"), ToolbarID("new")]
     }
 
     func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<ToolbarID> { [Self.workspace] }

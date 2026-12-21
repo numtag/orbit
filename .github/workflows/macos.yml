@@ -33,6 +33,7 @@ jobs:
         if: steps.runtime.outputs.can_launch == 'false'
         run: Tests/build_host.sh
       - name: Exercise Chromium and capture Orbit windows
+        id: smoke
         env:
           ORBIT_SCREENSHOTS: "ON"
           NATIVE_HOST: ${{ steps.runtime.outputs.can_launch }}
@@ -44,6 +45,7 @@ jobs:
             python3 Scripts/smoke.py --test-host
           fi
       - name: Upload Orbit window captures
+        if: always() && steps.smoke.outcome != 'skipped' && hashFiles('build/screenshots/orbit-*.png') != ''
         uses: actions/upload-artifact@v7
         with:
           name: Orbit-screenshots

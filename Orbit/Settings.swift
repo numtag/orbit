@@ -207,8 +207,10 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             row("Address", toggle("Show the entire web address", \.showFullURL))
             row("New tabs", toggle("Show search and favorite links", \.showStart))
             row("Toolbar", button("Customize Toolbar…") { [weak self] in
-                self?.window.orderOut(nil)
-                self?.app.active?.chrome.customize()
+                guard let self else { return }
+                self.window.orderOut(nil)
+                if self.app.windows.isEmpty { self.app.newWindow() }
+                self.app.active?.chrome.customize()
             })
             row("", note("Full Mode hides window controls without leaving the desktop. Press Escape to restore your layout."))
         case "Tabs":
@@ -294,7 +296,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
         list.fill(document, inset: 8)
         let reset = button("Restore Defaults") { [weak self] in
             self?.library.change { $0.shortcuts = [:] }
-            self?.app.active?.installMenus()
+            self?.app.refreshMenus()
             self?.build("Shortcuts")
         }
         reset.place(in: body)
@@ -346,7 +348,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
                 }
                 self.library.change { $0.shortcuts.removeValue(forKey: action.rawValue) }
                 self.stopRecording()
-                self.app.active?.installMenus()
+                self.app.refreshMenus()
                 self.shortcutNote.stringValue = "Restored " + action.title
                 return
             }
@@ -358,7 +360,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             }
             self.library.change { $0.shortcuts[action.rawValue] = binding }
             self.stopRecording()
-            self.app.active?.installMenus()
+            self.app.refreshMenus()
             self.shortcutNote.stringValue = action.title + "    " + binding.label
         }
     }

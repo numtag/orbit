@@ -190,10 +190,20 @@ class PageClient final : public CefClient, public CefDisplayHandler,
     if (progress) progress(fraction);
   }
 
-  void OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRect&,
+  void OnFindResult(CefRefPtr<CefBrowser>, int identifier, int count, const CefRect&,
                     int active, bool finalUpdate) override {
+    // Match count and active selection can arrive in separate updates.
+    if (identifier != findID_) {
+      findID_ = identifier;
+      findCount_ = 0;
+      findActive_ = 0;
+    }
+    if (count >= 0) findCount_ = count;
+    if (active >= 0) findActive_ = active;
+    if (getenv("ORBIT_SMOKE_PORT"))
+      NSLog(@"Find update %d: active %d, count %d, final %d", identifier, active, count, finalUpdate);
     auto matches = page_.matches;
-    if (matches && finalUpdate) matches(active, count);
+    if (matches && finalUpdate) matches(findActive_, findCount_);
   }
 
   bool RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
@@ -429,6 +439,9 @@ class PageClient final : public CefClient, public CefDisplayHandler,
       dispatch_async(dispatch_get_main_queue(), ^{ open(target, background); });
     return true;
   }
+  int findID_ = -1;
+  int findCount_ = 0;
+  int findActive_ = 0;
   __weak OrbitPage *page_;
   __weak NSView *parent_;
   __weak NSWindow *dialog_;

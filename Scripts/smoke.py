@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 
 
@@ -49,6 +50,11 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(pages[self.path])
+        if self.path == "/reading":
+            # Hold only the final byte so CI can see Chromium's real loading state.
+            self.wfile.flush()
+            time.sleep(3)
+            self.wfile.write(b"\n")
 
 
 build = Path(__file__).resolve().parents[1] / "build"
@@ -108,12 +114,12 @@ def launch(port, marker, **options):
 with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
     Thread(target=server.serve_forever, daemon=True).start()
     try:
-        run_window(server.server_port, "ORBIT_SMOKE_OK")
         if os.environ.get("ORBIT_SCREENSHOTS") == "ON":
             directory = build / "screenshots"
             directory.mkdir(exist_ok=True)
             for mode in ("light", "dark"):
                 run_window(server.server_port, "ORBIT_CAPTURE_OK",
                            ORBIT_CAPTURE_DIR=str(directory), ORBIT_CAPTURE_MODE=mode)
+        run_window(server.server_port, "ORBIT_SMOKE_OK")
     finally:
         server.shutdown()
