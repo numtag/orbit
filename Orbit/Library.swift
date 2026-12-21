@@ -12,7 +12,8 @@ struct Site: Codable, Equatable {
 
 struct OrbitProfile {
     let root: URL
-    var chromium: URL { root.appendingPathComponent("Chromium", isDirectory: true) }
+    // Never open 0.4's encrypted stores with the new Orbit key.
+    var chromium: URL { root.appendingPathComponent("WebData", isDirectory: true) }
     var state: URL { root.appendingPathComponent("State", isDirectory: true) }
 
     // Chromium mirrors profiles under Application Support into ~/Library/Caches.

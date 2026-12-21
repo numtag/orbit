@@ -27,6 +27,15 @@ class Runtime final : public CefApp, public CefBrowserProcessHandler {
  public:
   explicit Runtime(dispatch_block_t ready) : ready_(ready) {}
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+  void OnBeforeCommandLineProcessing(const CefString& process,
+                                    CefRefPtr<CefCommandLine> command) override {
+    command->AppendSwitch("disable-notifications");
+    if (process.empty()) {
+      auto disabled = command->GetSwitchValue("disable-features").ToString();
+      if (!disabled.empty()) disabled += ",";
+      command->AppendSwitchWithValue("disable-features", disabled + "SystemNotifications");
+    }
+  }
   void OnContextInitialized() override {
     dispatch_async(dispatch_get_main_queue(), ready_);
   }
@@ -35,7 +44,7 @@ class Runtime final : public CefApp, public CefBrowserProcessHandler {
   IMPLEMENT_REFCOUNTING(Runtime);
 };
 
-int OrbitRun(NSString *root, dispatch_block_t ready, dispatch_block_t requestQuit) {
+int OrbitRun(NSString *root, NSString *keychainService, dispatch_block_t ready, dispatch_block_t requestQuit) {
   CefScopedLibraryLoader loader;
   if (!loader.LoadInMain()) return 1;
   @autoreleasepool {
@@ -44,6 +53,8 @@ int OrbitRun(NSString *root, dispatch_block_t ready, dispatch_block_t requestQui
     app.requestQuit = requestQuit;
     CefSettings settings;
     settings.command_line_args_disabled = true;
+    CefString(&settings.keychain_service_name) = keychainService.UTF8String;
+    CefString(&settings.keychain_account_name) = "Orbit";
     // Keep CEF from opening ~/Library/Logs/Orbit_debug.log, even during tests.
     settings.log_severity = LOGSEVERITY_DISABLE;
     CefString(&settings.log_file) = [root stringByAppendingPathComponent:@"debug.log"].UTF8String;
@@ -113,6 +124,7 @@ void OrbitSetDefaults(BOOL scripts, BOOL images, BOOL sound, BOOL cookies) {
     context->SetContentSetting({}, {}, type, allowed ? CEF_CONTENT_SETTING_VALUE_ALLOW
                                                     : CEF_CONTENT_SETTING_VALUE_BLOCK);
   };
+  set(CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, false);
   set(CEF_CONTENT_SETTING_TYPE_JAVASCRIPT, scripts);
   set(CEF_CONTENT_SETTING_TYPE_IMAGES, images);
   set(CEF_CONTENT_SETTING_TYPE_SOUND, sound);

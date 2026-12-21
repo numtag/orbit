@@ -31,8 +31,11 @@ class Fixture(BaseHTTPRequestHandler):
             "/private": b"<script>document.title=localStorage.orbit ? 'Shared' : 'Isolated'</script>",
             "/first": b"""<h1>Orbit</h1><script>
                 localStorage.orbit = 'normal';
+                document.cookie = 'orbit_fixture=regular; Max-Age=600; SameSite=Lax';
                 function checkSize() {
-                    if (innerWidth >= 400 && innerHeight >= 250)
+                    if (typeof Notification !== 'undefined' && Notification.permission !== 'denied')
+                        document.title = 'Notification prompts enabled';
+                    else if (innerWidth >= 400 && innerHeight >= 250)
                         document.title = 6 * 7;
                 }
                 addEventListener('resize', checkSize);
@@ -67,7 +70,7 @@ def run_window(port, marker, **options):
         profile = Path(temp) / "Profile"
         launch(port, marker, ORBIT_SMOKE_ROOT=str(profile), **options)
         if marker == "ORBIT_SMOKE_OK":
-            if not (profile / "Chromium/Default/Local Storage").is_dir():
+            if not (profile / "WebData/Default/Local Storage").is_dir():
                 sys.exit("Expected Chromium site storage in the disposable profile")
             state = profile / "State"
             bookmarks = json.loads((state / "bookmarks.json").read_text())

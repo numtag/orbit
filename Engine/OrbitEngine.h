@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 // CEF owns AppKit's main loop. All page calls and callbacks use the UI thread.
-FOUNDATION_EXPORT int OrbitRun(NSString *root, void (^ready)(void), void (^requestQuit)(void));
+FOUNDATION_EXPORT int OrbitRun(NSString *root, NSString *keychainService, void (^ready)(void), void (^requestQuit)(void));
 FOUNDATION_EXPORT void OrbitFinish(void);
 FOUNDATION_EXPORT void OrbitSetDefaults(BOOL scripts, BOOL images, BOOL sound, BOOL cookies);
 FOUNDATION_EXPORT void OrbitClearCache(void (^done)(void));

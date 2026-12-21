@@ -37,7 +37,15 @@ try Data("keep".utf8).write(to: keptFile)
 @MainActor func openLibrary() throws -> Library {
     try Library(profile: OrbitProfile(root: root)) { fatalError("Unexpected storage error: \($0)") }
 }
+let oldData = root.appendingPathComponent("Chromium/Default")
+try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+try files.createDirectory(at: oldData, withIntermediateDirectories: true)
+let oldCookies = oldData.appendingPathComponent("Cookies")
+try Data("legacy".utf8).write(to: oldCookies)
 let library = try openLibrary()
+precondition(library.profile.chromium.lastPathComponent == "WebData")
+let retained = try Data(contentsOf: oldCookies)
+precondition(retained == Data("legacy".utf8))
 library.setAppearance(2)
 for i in 0...210 { library.visit(Site(url: "https://example.org/\(i)", title: String(i))) }
 let favorite = library.history[3]
