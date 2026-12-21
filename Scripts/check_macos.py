@@ -49,13 +49,17 @@ if __name__ == "__main__":
     if check == "bundle":
         app = root / "build/Release/Orbit.app"
         verify_bundle(app, minimum)
-        if (root / "Resources/Orbit.icon").exists():
-            info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-            if not (app / "Contents/Resources/Assets.car").is_file() or not (
-                info.get("CFBundleIconName") == "Orbit" or info.get("CFBundleIconFile")
-            ):
-                sys.exit("Xcode did not compile Resources/Orbit.icon into the application")
-            print("Verified compiled Orbit icon and bundle metadata")
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        resources = app / "Contents/Resources"
+        catalog = resources / "Assets.car"
+        if not catalog.is_file() or catalog.stat().st_size == 0:
+            sys.exit("Missing compiled asset catalog for Resources/Orbit.icon")
+        name = info.get("CFBundleIconName")
+        filename = info.get("CFBundleIconFile")
+        if name != "Orbit" and not (name is None and filename in ("Orbit", "Orbit.icns")
+                                    and (resources / "Orbit.icns").is_file()):
+            sys.exit(f"Unexpected application icon metadata: name={name!r}, file={filename!r}")
+        print(f"Verified compiled Orbit icon: name={name!r}, file={filename!r}, Assets.car={catalog.stat().st_size} bytes")
     elif check == "sdk":
         sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True).strip()
         if version(sdk) < version(minimum):

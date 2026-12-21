@@ -57,15 +57,13 @@ orbit_bundle(Orbit Orbit "${ORBIT_IDENTIFIER}" false)
 # Xcode compiles the original Icon Composer package and merges icon metadata
 # into the application plist before the post-build ad hoc signature.
 set(orbit_icon "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Orbit.icon")
-if(EXISTS "${orbit_icon}")
-  if(NOT EXISTS "${orbit_icon}/icon.json")
-    message(FATAL_ERROR "Supply the complete Icon Composer package at Resources/Orbit.icon")
-  endif()
-  target_sources(Orbit PRIVATE "${orbit_icon}")
-  set_source_files_properties("${orbit_icon}" PROPERTIES
-    MACOSX_PACKAGE_LOCATION Resources XCODE_EXPLICIT_FILE_TYPE "folder.iconcomposer.icon")
-  set_target_properties(Orbit PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME Orbit)
+if(NOT EXISTS "${orbit_icon}/icon.json")
+  message(FATAL_ERROR "Missing Icon Composer package at Resources/Orbit.icon")
 endif()
+target_sources(Orbit PRIVATE "${orbit_icon}")
+set_source_files_properties("${orbit_icon}" PROPERTIES
+  MACOSX_PACKAGE_LOCATION Resources XCODE_EXPLICIT_FILE_TYPE "folder.iconcomposer.icon")
+set_target_properties(Orbit PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME Orbit)
 target_link_libraries(Orbit PRIVATE OrbitEngine "-framework UniformTypeIdentifiers")
 set_target_properties(Orbit PROPERTIES
   XCODE_GENERATE_SCHEME YES

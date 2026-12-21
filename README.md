@@ -1,6 +1,6 @@
 # Orbit 0.4.1
 
-Orbit is a browser for **Apple Silicon Macs running macOS 27.3 or newer**. Its interface is Swift and AppKit. Each live page is a windowed Chromium Embedded Framework (CEF) child view, connected through Objective-C++. There’s no SwiftUI, HTML browser chrome, wallpaper or custom artwork. AppKit supplies the unified toolbar, sidebar, Liquid Glass, translucent blank surface, typography and SF Symbols.
+Orbit is a browser for **Apple Silicon Macs running macOS 27.3 or newer**. Its interface is Swift and AppKit. Each live page is a windowed Chromium Embedded Framework (CEF) child view, connected through Objective-C++. AppKit supplies the unified toolbar, sidebar, Liquid Glass, translucent blank surface, typography and SF Symbols.
 
 [Build from source](#build-from-source-on-your-mac) · [Use the Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely) · [Upgrade](#upgrading-from-a-previous-build)
 
@@ -26,9 +26,9 @@ open build/Release/Orbit.app
 
 The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally. For Xcode development, open the generated project and choose the Orbit scheme. Regenerate with the script after changing the source list or CEF version.
 
-### Add your Icon Composer icon
+### Application icon
 
-Save the complete project as `Orbit.icon` and place it at [Resources/Orbit.icon](Resources/README.md) before building. The manifest should be at `Resources/Orbit.icon/icon.json`. Xcode compiles it as the application icon. To share it in chat, Control-click the package in Finder, choose **Compress “Orbit.icon”** and attach the ZIP. Keep the original layers together. No artwork is required for a local build.
+Orbit includes its [Icon Composer project](Resources/Orbit.icon). Xcode compiles the layered icon automatically during the build. To edit it, see [Resources](Resources/README.md).
 
 ## Choose a layout
 
