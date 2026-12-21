@@ -113,6 +113,8 @@ let regular = TabSummary(id: UUID(), title: "Orbit regular", url: "https://regul
                          isPrivate: false, sleeping: false, loading: false, muted: false)
 let secret = TabSummary(id: UUID(), title: "Orbit private", url: "https://secret.example", pinned: false,
                         isPrivate: true, sleeping: false, loading: false, muted: false)
+precondition(regular.compactSymbol == "o.circle.fill" && secret.compactSymbol == "hand.raised.fill")
+precondition(prefs.conflict(for: KeyBinding("h", "⌥⌘"), except: .pin) != nil)
 let saved = Site(url: "https://docs.example", title: "Orbit docs")
 func matches(_ term: String, privateMode: Bool = false, settings: Preferences = Preferences()) -> [Destination] {
     Suggestions.matches(term, tabs: [regular, secret], selected: nil, privateMode: privateMode,

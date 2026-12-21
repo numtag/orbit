@@ -42,7 +42,7 @@ final class CommandField: NSTextField {
 // Both the active tab and the sidebar host this same field and load indicator.
 final class LocationBar: NSView {
     let field = CommandField(large: false)
-    private let state = NSImageView()
+    private let state: NSButton
     private let reload: NSButton
     private let progress = CALayer()
     private var loading = false
@@ -50,6 +50,8 @@ final class LocationBar: NSView {
     private var fraction: Double = 0
 
     init(owner: Browser) {
+        state = Design.button("magnifyingglass", "Site Settings", owner, #selector(Browser.buttonAction(_:)), size: 12)
+        state.identifier = .init(Action.site.rawValue)
         reload = Design.button("arrow.clockwise", "Reload", owner, #selector(Browser.refresh), size: 13)
         super.init(frame: .zero)
         let body = NSView()
@@ -60,10 +62,11 @@ final class LocationBar: NSView {
         reload.place(in: body)
         field.isAddress = true
         NSLayoutConstraint.activate([
-            state.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 12),
-            state.widthAnchor.constraint(equalToConstant: 16),
+            state.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 5),
+            state.widthAnchor.constraint(equalToConstant: 28),
+            state.heightAnchor.constraint(equalToConstant: 28),
             state.centerYAnchor.constraint(equalTo: body.centerYAnchor),
-            field.leadingAnchor.constraint(equalTo: state.trailingAnchor, constant: 6),
+            field.leadingAnchor.constraint(equalTo: state.trailingAnchor, constant: 2),
             field.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             field.centerYAnchor.constraint(equalTo: body.centerYAnchor),
             reload.trailingAnchor.constraint(equalTo: body.trailingAnchor, constant: -4),
@@ -107,6 +110,8 @@ final class LocationBar: NSView {
             lastSymbol = symbol
             let label = tab.isPrivate ? "Private" : tab.pinned ? "Pinned" : tab.url.isEmpty ? "Search" : "Website"
             state.image = Design.icon(symbol, label, size: 12)
+            state.toolTip = label + " · Site Settings"
+            state.setAccessibilityLabel(label + ", Site Settings")
             state.contentTintColor = tab.isPrivate ? .systemPurple : .secondaryLabelColor
             field.placeholderString = tab.isPrivate ? "Private Tab" : "New Tab"
         }
@@ -140,11 +145,17 @@ private final class ResultCell: NSTableCellView {
         detail.alignment = .right
         detail.lineBreakMode = .byTruncatingMiddle
         detail.setContentCompressionResistancePriority(.init(240), for: .horizontal)
-        let row = Design.stack([symbol, title, detail], spacing: 10)
-        row.fill(self, inset: 5)
-        detail.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        title.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        detail.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.52).isActive = true
+        for view in [symbol, title, detail] as [NSView] {
+            view.place(in: self)
+            view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            symbol.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
+            title.leadingAnchor.constraint(equalTo: symbol.trailingAnchor, constant: 10),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: detail.leadingAnchor, constant: -12),
+            detail.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            detail.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.52)
+        ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -154,6 +165,8 @@ private final class ResultCell: NSTableCellView {
 final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegate, NSTableViewDataSource {
     private unowned let owner: Browser
     private let results = NSTableView()
+    private let scroll = NSScrollView()
+    private let popupBody = NSView()
     private var choices: [Suggestion] = []
     private weak var source: CommandField?
     private lazy var popup: NSPanel = makePopup()
@@ -166,6 +179,7 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
             field.target = self
             field.action = #selector(submit(_:))
         }
+        prepareTable()
     }
 
     private func makePopup() -> NSPanel {
@@ -177,7 +191,11 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
         panel.isReleasedWhenClosed = false
         panel.isRestorable = false
         panel.collectionBehavior = [.fullScreenAuxiliary]
-        let scroll = NSScrollView()
+        panel.contentView = Design.glass(popupBody, radius: 20)
+        return panel
+    }
+
+    private func prepareTable() {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -195,10 +213,6 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
         results.action = #selector(clickResult)
         results.refusesFirstResponder = true
         scroll.documentView = results
-        let body = NSView()
-        scroll.fill(body, inset: 7)
-        panel.contentView = Design.glass(body, radius: 20)
-        return panel
     }
 
     func focus(_ field: CommandField, seed: String? = nil) {
@@ -228,6 +242,8 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
     }
 
     func outsideClick(_ event: NSEvent) {
+        if source === owner.chrome.search, scroll.superview != nil,
+           scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) { return }
         if let field = owner.chrome.editingField,
            !field.bounds.contains(field.convert(event.locationInWindow, from: nil)) {
             cancel()
@@ -236,9 +252,15 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
 
     func dismiss() {
         guard source != nil else { return }
-        popup.parent?.removeChildWindow(popup)
-        popup.orderOut(nil)
+        let inline = source === owner.chrome.search
         source = nil
+        scroll.removeFromSuperview()
+        if inline {
+            owner.chrome.showInlineResults(nil, count: 0)
+        } else {
+            popup.parent?.removeChildWindow(popup)
+            popup.orderOut(nil)
+        }
         choices.removeAll(keepingCapacity: true)
     }
 
@@ -253,14 +275,23 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
     private func suggest(_ field: CommandField) {
         let items = owner.suggestions(field.stringValue)
         guard !items.isEmpty else { dismiss(); return }
+        if source !== field { dismiss() }
         choices = items
         source = field
+        if field === owner.chrome.search {
+            owner.chrome.showInlineResults(scroll, count: choices.count)
+            results.tableColumns.first?.width = max(100, scroll.contentSize.width)
+        } else if scroll.superview == nil {
+            scroll.fill(popupBody, inset: 7)
+        }
         results.reloadData()
         results.deselectAll(nil)
         results.scrollRowToVisible(0)
-        if field.stringValue.hasPrefix("/") || field.stringValue.hasPrefix("!") {
+        let input = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if input.hasPrefix("/") || input.hasPrefix("!") {
             results.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         }
+        guard field !== owner.chrome.search else { return }
         let window = owner.window
         let bar = window.convertToScreen(field.convert(field.bounds, to: nil))
         let frame = window.screen?.visibleFrame ?? window.frame

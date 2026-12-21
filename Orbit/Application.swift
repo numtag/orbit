@@ -10,8 +10,9 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
     private(set) var showDataOnExit = false
     private(set) var resetOnExit = false
     private var parked: Browser?
+    weak var lastMain: Browser?
     lazy var settings = SettingsController(app: self)
-    var active: Browser? { windows.first(where: { $0.window.isMainWindow }) ?? windows.last ?? parked }
+    var active: Browser? { windows.first(where: { $0.window.isMainWindow }) ?? lastMain ?? windows.last ?? parked }
 
     init(library: Library, smokePort: UInt16?) {
         self.library = library
@@ -56,7 +57,7 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
     private func open(sites: [Site] = [], selected: Int = 0, privateMode: Bool = false) {
         guard !quitting else { return }
         let browser = Browser(app: self, privateWindow: privateMode)
-        let previous = windows.last?.window.frame
+        let previous = active?.window.frame
         windows.append(browser)
         browser.start(sites: sites, selected: selected, previous: previous)
         parked = nil
@@ -95,6 +96,7 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
         browser.window.delegate = nil
         browser.window.browser = nil
         windows.removeAll { $0 === browser }
+        if lastMain === browser { lastMain = nil }
         if quitting {
             if windows.isEmpty { finish() }
             else { windows.last?.closeAll() }

@@ -16,10 +16,13 @@ struct WindowCapture {
     }
 
     func save(_ window: NSWindow, scene: String) async throws {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         // Give WindowServer and the Chromium compositor time to present.
         try await Task.sleep(for: .seconds(1))
+        print("Window \(scene) key=\(window.isKeyWindow) active=\(NSApp.isActive)")
         let content = try await SCShareableContent.currentProcess
         guard let target = content.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
             throw CaptureError.missingWindow

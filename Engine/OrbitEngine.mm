@@ -458,9 +458,11 @@ class PageClient final : public CefClient, public CefDisplayHandler,
 - (BOOL)secure {
   if (!_browser) return NO;
   auto entry = _browser->GetHost()->GetVisibleNavigationEntry();
-  if (!entry || !entry->IsValid() || Text(entry->GetURL()).length == 0) return NO;
+  if (!entry || !entry->IsValid() || ![Text(entry->GetURL()) isEqualToString:self.address]) return NO;
   auto ssl = entry->GetSSLStatus();
-  return ssl && ssl->IsSecureConnection() && ssl->GetCertStatus() == 0;
+  // CEF reserves the low 16 bits of cert status for certificate errors.
+  return ssl && ssl->IsSecureConnection() && (ssl->GetCertStatus() & 0xffff) == 0 &&
+         ssl->GetContentStatus() == SSL_CONTENT_NORMAL_CONTENT;
 }
 - (BOOL)allows:(NSString *)key {
   if (!_browser) return NO;

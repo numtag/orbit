@@ -50,7 +50,7 @@ struct KeyBinding: Codable, Equatable {
 
 enum Action: String, CaseIterable {
     case new, privateTab = "private", reopen, pin, sleep, duplicate, close, tabs, next, previous
-    case location, back, forward, reload, find, mute, site, share, print
+    case location, commands, back, forward, reload, find, mute, site, share, print
     case bookmark, library, bookmarks, history, downloads
     case sidebar, compact, full, settings, help
 
@@ -66,7 +66,8 @@ enum Action: String, CaseIterable {
         case .tabs: "Show All Tabs"
         case .next: "Next Tab"
         case .previous: "Previous Tab"
-        case .location: "Open Command Bar"
+        case .location: "Open Location"
+        case .commands: "Search Commands"
         case .back: "Back"
         case .forward: "Forward"
         case .reload: "Reload or Stop"
@@ -101,6 +102,7 @@ enum Action: String, CaseIterable {
         case .next: "chevron.right.square"
         case .previous: "chevron.left.square"
         case .location: "magnifyingglass"
+        case .commands: "command"
         case .back: "chevron.left"
         case .forward: "chevron.right"
         case .reload: "arrow.clockwise"
@@ -132,6 +134,7 @@ enum Action: String, CaseIterable {
         case .next: KeyBinding("\t", "⌃")
         case .previous: KeyBinding("\t", "⌃⇧")
         case .location: KeyBinding("l")
+        case .commands: KeyBinding("k")
         case .back: KeyBinding("[")
         case .forward: KeyBinding("]")
         case .reload: KeyBinding("r")
@@ -174,9 +177,9 @@ struct Preferences: Codable, Equatable {
         if let other = Action.allCases.first(where: { $0 != action && self.binding($0) == binding }) {
             return other.title
         }
-        if binding.modifiers == "⌘" && "0123456789qhmzxvacg=+-nk".contains(binding.key)
+        if binding.modifiers == "⌘" && "0123456789qhmzxvacg=+-n".contains(binding.key)
             || binding.modifiers == "⇧⌘" && ["z", "g", "n", "w"].contains(binding.key)
-            || binding == KeyBinding("f", "⌃⌘") {
+            || binding == KeyBinding("f", "⌃⌘") || binding == KeyBinding("h", "⌥⌘") {
             return "a standard Mac shortcut"
         }
         return nil
@@ -209,7 +212,7 @@ struct Suggestion {
     let target: Destination
 }
 
-struct TabSummary {
+struct TabSummary: Equatable {
     let id: UUID
     let title: String
     let url: String
@@ -225,6 +228,14 @@ struct TabSummary {
         if pinned { return "pin.fill" }
         if loading { return "hourglass" }
         return url.isEmpty ? "plus.square" : "globe"
+    }
+
+    // A system letter symbol distinguishes narrow tabs without requesting favicons.
+    var compactSymbol: String {
+        guard !isPrivate, !muted, !sleeping, !loading, !url.isEmpty,
+              let initial = title.first(where: { $0.isLetter || $0.isNumber }), initial.isASCII
+        else { return symbol }
+        return initial.lowercased() + (pinned ? ".circle.fill" : ".circle")
     }
 }
 

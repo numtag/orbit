@@ -44,6 +44,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     lazy var chrome = Chrome(owner: self)
     private(set) var tabs: [Tab] = []
     private(set) var current: Tab?
+    private var summaries: [TabSummary] = []
     var page: OrbitPage? { current?.page }
     var library: Library { app.library }
     var preferences: Preferences { library.preferences }
@@ -90,7 +91,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         } else {
             newTab()
         }
-        if let port = smokePort {
+        if let port = smokePort, app.windows.first === self {
             #if ORBIT_SCREENSHOTS
             if let capture {
                 Task { await captureScenes(capture, port: port) }
@@ -255,6 +256,9 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                 guard let self else { return }
                 self.closing = false
                 self.app.cancelled()
+                self.updateContent()
+                self.updateTabs()
+                self.page?.focus()
             }
             engine.closed = { [weak self, weak tab] in
                 guard let self, let tab else { return }
@@ -274,7 +278,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     func suggestions(_ query: String) -> [Suggestion] {
-        Suggestions.matches(query, tabs: tabs.map(\.summary), selected: current?.id,
+        Suggestions.matches(query, tabs: summaries, selected: current?.id,
                             privateMode: current?.isPrivate == true, bookmarks: library.bookmarks,
                             history: library.history, preferences: preferences)
     }
@@ -387,8 +391,8 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
 
     private func closeNext() {
         // Close one renderer at a time so a before-unload sheet can cancel the operation.
-        tabs.removeAll { $0.page == nil }
-        guard let tab = tabs.last else {
+        guard let tab = tabs.last(where: { $0.page != nil }) else {
+            tabs.removeAll()
             current = nil
             chrome.rememberWidth()
             app.finished(self)
@@ -398,7 +402,10 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         close(tab)
     }
 
-    func windowDidBecomeMain(_ notification: Notification) { installMenus() }
+    func windowDidBecomeMain(_ notification: Notification) {
+        app.lastMain = self
+        installMenus()
+    }
     func windowDidResignKey(_ notification: Notification) { chrome.commands.dismiss() }
     func windowDidResize(_ notification: Notification) {
         chrome.resizeToolbar()
@@ -420,11 +427,21 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     func update(_ tab: Tab) {
         guard !closing else { return }
         if tab === current { updateContent() }
-        updateTabs()
+        // Avoid polling every other CEF process on title and navigation callbacks.
+        if summaries.count == tabs.count, let index = summaries.firstIndex(where: { $0.id == tab.id }) {
+            let item = tab.summary
+            if summaries[index] != item { summaries[index] = item }
+            chrome.showTabs(summaries, active: current?.id)
+        } else {
+            updateTabs()
+        }
         checkSmoke()
     }
 
-    func updateTabs() { chrome.showTabs(tabs.map(\.summary), active: current?.id) }
+    func updateTabs() {
+        summaries = tabs.map(\.summary)
+        chrome.showTabs(summaries, active: current?.id)
+    }
 
     func updateContent() {
         guard let tab = current else { return }

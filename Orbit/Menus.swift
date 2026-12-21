@@ -109,7 +109,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         item(bookmarks, "Export Bookmarks…", #selector(exportBookmarks))
         let tabs = menu("Tabs")
         add(.location, to: tabs)
-        item(tabs, "Search Commands", #selector(searchCommands), key: "k")
+        add(.commands, to: tabs)
         for action: Action in [.tabs, .previous, .next, .pin, .sleep] { add(action, to: tabs) }
         tabs.addItem(.separator())
         for i in 1...9 {
@@ -207,6 +207,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         case .reopen: reopenTab()
         case .tabs: presentMenu(allTabsMenu(), from: action)
         case .location: chrome.focusLocation()
+        case .commands: searchCommands()
         case .sleep: if let current { sleepTab(current) }
         case .reload: refresh()
         case .back: page?.back()
@@ -238,9 +239,17 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
     @objc func zoomOut() { page?.zoomPercent = max(25, (page?.zoomPercent ?? 100) - 10) }
 
     private func presentMenu(_ menu: NSMenu, from action: Action) {
+        if let event = NSApp.currentEvent, event.window === window,
+           event.type == .leftMouseUp || event.type == .leftMouseDown {
+            let point = window.convertPoint(toScreen: event.locationInWindow)
+            menu.popUp(positioning: nil, at: point, in: nil)
+            return
+        }
         let view = chrome.anchor(action)
-        let x = view === chrome.stage ? view.bounds.midX : 0
-        menu.popUp(positioning: nil, at: NSPoint(x: x, y: view.bounds.minY), in: view)
+        let point = view === chrome.stage
+            ? NSPoint(x: view.bounds.midX - menu.size.width / 2, y: view.bounds.maxY - 24)
+            : NSPoint(x: view.bounds.minX, y: view.isFlipped ? view.bounds.maxY : view.bounds.minY)
+        menu.popUp(positioning: nil, at: point, in: view)
     }
 
     func tabMenu(_ id: UUID) -> NSMenu? {

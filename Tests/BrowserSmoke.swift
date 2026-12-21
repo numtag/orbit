@@ -1,26 +1,70 @@
 import AppKit
 
 extension Browser {
+    private func verify(_ condition: Bool, line: Int = #line) {
+        if !condition {
+            NSLog("Orbit smoke check failed at BrowserSmoke.swift:%ld", line)
+            fatalError("Browser integration check failed")
+        }
+    }
+
+    private func press(_ key: String, code: UInt16, flags: NSEvent.ModifierFlags = .command) {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                    windowNumber: window.windowNumber, context: nil, characters: key,
+                                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
+        verify(window.performKeyEquivalent(with: event))
+    }
+
+    private func checkWindows(_ port: UInt16) {
+        app.newWindow()
+        let second = app.windows.last!
+        verify(second !== self && app.windows.count == 2)
+        var unloaded: [Tab] = []
+        for index in 1...48 {
+            let tab = second.createTab(privateMode: false, address: "http://127.0.0.1:\(port)/second#\(index)",
+                                       background: true, pinned: index <= 2)
+            unloaded.append(tab)
+        }
+        second.window.contentView?.layoutSubtreeIfNeeded()
+        verify(second.tabs.count == 49 && unloaded.allSatisfy { $0.deferred && $0.page == nil && $0.host == nil })
+        verify(second.chrome.strip.subviews.count < 30)
+        second.moveTab(unloaded[1].id, before: unloaded[0].id)
+        verify(second.tabs.first === unloaded[1])
+        verify(second.sessionTabs(index: 1).count == 49)
+        app.closeWindow(second)
+        app.privateWindow()
+        let secret = app.windows.last!
+        secret.newTab()
+        verify(secret.tabs.count == 2 && secret.tabs.allSatisfy { $0.isPrivate })
+        verify(secret.sessionTabs(index: 2).isEmpty)
+        app.closeWindow(secret)
+        verify(app.windows.count == 1 && app.windows.first === self)
+        window.makeKeyAndOrderFront(nil)
+        installMenus()
+        print("Verified multiple windows, pinned reorder and 48 deferred tabs without renderer views")
+    }
+
     func startSmoke(_ port: UInt16) {
+        checkWindows(port)
         let originalFrame = window.frame
         window.setContentSize(window.contentMinSize)
         window.contentView?.layoutSubtreeIfNeeded()
-        precondition(window.toolbarStyle == .unified && window.toolbar?.allowsUserCustomization == true)
-        precondition(chrome.pages.bounds.width >= 420 && chrome.search.bounds.width >= 200)
+        verify(window.toolbarStyle == .unified && window.toolbar?.allowsUserCustomization == true)
+        verify(chrome.pages.bounds.width >= 420 && chrome.search.bounds.width >= 200)
         window.setFrame(originalFrame, display: true)
         window.contentView?.layoutSubtreeIfNeeded()
-        precondition(chrome.location.field.bounds.width > 120)
-        perform(.sidebar)
-        precondition(chrome.sideMode && chrome.sidebar.selectedID == current?.id)
-        precondition(chrome.location.superview === chrome.sidebar.slot)
+        verify(chrome.location.field.bounds.width > 120)
+        press("s", code: 1, flags: [.control, .command])
+        verify(chrome.sideMode && chrome.sidebar.selectedID == current?.id)
+        verify(chrome.location.superview === chrome.sidebar.slot)
         perform(.full)
-        precondition(!window.styleMask.contains(.fullScreen))
-        precondition(window.standardWindowButton(.closeButton)?.isHidden == true)
-        precondition(chrome.escape() && chrome.sideMode)
+        verify(!window.styleMask.contains(.fullScreen))
+        verify(window.standardWindowButton(.closeButton)?.isHidden == true)
+        verify(chrome.escape() && chrome.sideMode)
         perform(.compact)
-        precondition(!chrome.sideMode && chrome.location.superview === chrome.strip)
-        searchCommands()
-        precondition(chrome.search.currentEditor() != nil)
+        verify(!chrome.sideMode && chrome.location.superview === chrome.strip)
+        press("k", code: 40)
+        verify(chrome.search.currentEditor() != nil && chrome.search.stringValue == "/")
         chrome.commands.cancel()
         chrome.focusNewTab()
         smokeStage = 1
@@ -34,8 +78,18 @@ extension Browser {
         case 1 where page?.title == "42" && page?.loading == false:
             smokeStage = 2
             DispatchQueue.main.async {
-                self.perform(.location)
-                precondition(self.chrome.location.field.stringValue.hasSuffix("/first"))
+                self.perform(.mute)
+                self.verify(self.page?.muted == true)
+                self.perform(.mute)
+                self.zoomIn()
+                self.verify(self.page?.zoomPercent == 110)
+                self.zoomReset()
+                self.page?.setRule("images", value: -1)
+                self.verify(self.page?.allows("images") == false)
+                self.page?.setRule("images", value: 0)
+                self.verify(self.page?.allows("images") == true)
+                self.press("l", code: 37)
+                verify(self.chrome.location.field.stringValue.hasSuffix("/first"))
                 self.chrome.location.field.stringValue = "http://127.0.0.1:\(port)/second"
                 self.chrome.commands.submit(self.chrome.location.field)
             }
@@ -48,14 +102,14 @@ extension Browser {
                 let first = self.current!
                 self.perform(.pin)
                 self.newTab()
-                precondition(first.pinned && self.tabs.first === first)
-                precondition(self.current?.host == nil && first.host?.isHidden == true)
+                verify(first.pinned && self.tabs.first === first)
+                verify(self.current?.host == nil && first.host?.isHidden == true)
                 self.perform(.previous)
-                precondition(self.current === first && self.current?.host?.isHidden == false)
+                verify(self.current === first && self.current?.host?.isHidden == false)
                 self.suspend(first)
             }
         case 4 where tabs.count == 2 && current?.page == nil && current?.savedTitle == "42":
-            precondition(current?.host == nil)
+            verify(current?.host == nil)
             smokeStage = 5
             DispatchQueue.main.async { self.primaryAction() }
         case 5 where page?.title == "42" && page?.loading == false && page?.canGoBack == false:
@@ -69,17 +123,17 @@ extension Browser {
             DispatchQueue.main.async { self.perform(.close) }
         case 7 where tabs.count == 1 && page?.title == "42":
             smokeStage = 8
-            precondition(window.isVisible && current?.host?.isHidden == false && canReopen)
-            precondition(chrome.location.field.expandedValue.hasSuffix("/first"))
+            verify(window.isVisible && current?.host?.isHidden == false && canReopen)
+            verify(chrome.location.field.expandedValue.hasSuffix("/first"))
             DispatchQueue.main.async {
                 self.perform(.bookmark)
-                precondition(self.library.bookmarks.count == 1)
+                verify(self.library.bookmarks.count == 1)
                 self.privateTab()
                 self.navigate("http://127.0.0.1:\(port)/private")
             }
         case 8 where page?.title == "Isolated" && page?.loading == false:
             smokeStage = 0
-            precondition(current?.site == nil && !library.history.contains { $0.url.hasSuffix("/private") })
+            verify(current?.site == nil && !library.history.contains { $0.url.hasSuffix("/private") })
             print("ORBIT_SMOKE_OK")
             DispatchQueue.main.async { self.app.quit() }
         default: break
@@ -118,6 +172,10 @@ extension Browser {
             chrome.commands.cancel()
             app.settings.present("Websites")
             try await capture.save(app.settings.captureWindow, scene: "settings")
+            for section in ["Shortcuts", "Data", "General", "Appearance", "Tabs"] {
+                app.settings.present(section)
+                try await capture.save(app.settings.captureWindow, scene: section.lowercased())
+            }
             app.settings.captureWindow.close()
             print("ORBIT_CAPTURE_OK")
         } catch {

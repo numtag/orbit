@@ -6,6 +6,8 @@ private final class CompactTab: NSButton {
     weak var browser: Browser?
     var tabID: UUID?
     private var pressedAt: NSPoint?
+    private var lastTab: TabSummary?
+    private var lastNarrow = false
 
     init(_ owner: Browser) {
         super.init(frame: .zero)
@@ -23,9 +25,12 @@ private final class CompactTab: NSButton {
     func configure(_ tab: TabSummary, width: CGFloat) {
         tabID = tab.id
         let narrow = tab.pinned || width < 64
+        guard tab != lastTab || lastNarrow != narrow else { return }
+        lastTab = tab
+        lastNarrow = narrow
         imagePosition = narrow ? .imageOnly : .imageLeading
         title = narrow ? "" : "  " + tab.title
-        image = Design.icon(tab.symbol, tab.title, size: 12)
+        image = Design.icon(narrow ? tab.compactSymbol : tab.symbol, tab.title, size: narrow ? 15 : 12)
         contentTintColor = tab.isPrivate ? .systemPurple : .secondaryLabelColor
         toolTip = tab.title + (tab.url.isEmpty ? "" : "\n" + tab.url)
         setAccessibilityLabel((tab.pinned ? "Pinned, " : "") + tab.title)
@@ -96,6 +101,7 @@ final class TabStrip: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: preferredWidth, height: 36) }
 
     func show(_ tabs: [TabSummary], active: UUID?) {
+        guard self.active != active || self.tabs != tabs else { return }
         self.tabs = tabs
         self.active = active
         needsLayout = true
@@ -111,17 +117,21 @@ final class TabStrip: NSView {
 
     override func layout() {
         super.layout()
+        guard location.superview === self else { return }
         let width = bounds.width
         let addressWidth = min(width, min(480, max(214, floor(width * 0.48))))
         let side = floor((width - addressWidth) / 2)
         location.frame = NSRect(x: side, y: (bounds.height - 34) / 2, width: addressWidth, height: 34)
-        for button in buttons { button.isHidden = true }
-        overflow.isHidden = true
+        var used = 0
+        defer { for button in buttons.dropFirst(used) where !button.isHidden { button.isHidden = true } }
         guard let selected = tabs.firstIndex(where: { $0.id == active }) else { return }
         let room = max(0, side - 6)
-        var left = Array(tabs[..<selected].prefix(Int(room / 36)))
+        let leftCapacity = Int(room / 36)
+        var left = Array(tabs[..<selected].prefix(leftCapacity).prefix(while: \.pinned))
+        left += tabs[..<selected].dropFirst(left.count).suffix(leftCapacity - left.count)
         var right = Array(tabs.dropFirst(selected + 1).prefix(Int(room / 36)))
         let needsOverflow = left.count + right.count < tabs.count - 1
+        overflow.isHidden = !needsOverflow
         if needsOverflow {
             if room < 34 {
                 // Preserve access to all tabs even when customization leaves very little space.
@@ -131,10 +141,8 @@ final class TabStrip: NSView {
             } else if right.count * 36 + 36 > Int(room) && !right.isEmpty {
                 right.removeLast()
             }
-            overflow.isHidden = false
             overflow.frame = NSRect(x: width - 32, y: 3, width: 32, height: 30)
         }
-        var used = 0
         func drawGroup(_ group: [TabSummary], from start: CGFloat, available: CGFloat) {
             guard !group.isEmpty else { return }
             let pinned = group.filter(\.pinned).count
@@ -150,9 +158,9 @@ final class TabStrip: NSView {
                 let button = buttons[used]
                 let slot: CGFloat = tab.pinned ? 36 : unit
                 let frame = NSRect(x: x, y: 3, width: max(30, slot - 3), height: 30)
-                button.frame = frame
+                if button.frame != frame { button.frame = frame }
                 button.configure(tab, width: frame.width)
-                button.isHidden = false
+                if button.isHidden { button.isHidden = false }
                 used += 1
                 x += slot
             }
@@ -184,6 +192,7 @@ private final class SidebarCell: NSTableCellView {
     private let close = NSButton()
     private var hover: NSTrackingArea?
     private var id: UUID?
+    private var lastTab: TabSummary?
     private weak var browser: Browser?
 
     override init(frame frameRect: NSRect) {
@@ -216,6 +225,8 @@ private final class SidebarCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError() }
     func configure(_ tab: TabSummary, owner: Browser) {
+        guard lastTab != tab else { return }
+        lastTab = tab
         id = tab.id
         browser = owner
         icon.image = Design.icon(tab.symbol, tab.title)
@@ -247,6 +258,8 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
     unowned let owner: Browser
     let slot = NSView()
     private let table = SidebarTable()
+    private var controls: [Action: NSButton] = [:]
+    func control(for action: Action) -> NSButton? { controls[action] }
     private var rows: [TabSummary?] = []
     private var syncing = false
     var selectedID: UUID? { id(at: table.selectedRow) }
@@ -261,9 +274,11 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 700))
         slot.place(in: view)
-        let footer = Design.stack([Action.new, .library, .downloads, .site, .settings].map {
-            Design.rowButton($0, owner: owner)
-        }, spacing: 7)
+        let footer = Design.stack([Action.sidebar, .new, .library, .downloads, .site, .settings].map {
+            let button = Design.rowButton($0, owner: owner)
+            controls[$0] = button
+            return button
+        }, spacing: 3)
         footer.place(in: view)
 
         let scroll = NSScrollView()
@@ -306,15 +321,17 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         syncing = true
         defer { syncing = false }
         let old = rows.map { $0?.id }
+        let wasPinned = rows.dropFirst().first.flatMap { $0?.pinned }
         rows.removeAll(keepingCapacity: true)
         for tab in tabs {
             if rows.isEmpty || rows.last.flatMap({ $0 })?.pinned != tab.pinned { rows.append(nil) }
             rows.append(tab)
         }
-        if old != rows.map({ $0?.id }) {
+        if old != rows.map({ $0?.id }) || wasPinned != tabs.first?.pinned {
             table.reloadData()
         } else {
-            for row in table.rows(in: table.visibleRect).integerRange {
+            let range = table.rows(in: table.visibleRect)
+            for row in range.location..<NSMaxRange(range) where rows.indices.contains(row) {
                 if let tab = rows[row], let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell {
                     cell.configure(tab, owner: owner)
                 }
@@ -369,8 +386,4 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         owner.moveTab(source, before: rows.dropFirst(max(0, row)).compactMap { $0?.id }.first)
         return true
     }
-}
-
-private extension NSRange {
-    var integerRange: Range<Int> { location..<(location + length) }
 }

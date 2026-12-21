@@ -25,6 +25,9 @@ final class Chrome: NSObject {
     private let primary = NSButton()
     private let searchBox = NSView()
     private let searchBody = NSView()
+    private let inlineResults = NSView()
+    private var searchHeight: NSLayoutConstraint!
+    private var messageCenter: NSLayoutConstraint!
     private let findBar = NSView()
     let find = NSSearchField()
     let findCount = Design.label("", 12, color: .secondaryLabelColor)
@@ -33,11 +36,13 @@ final class Chrome: NSObject {
     private var savingLayout = false
     private var knownFavorites: [Site] = []
     private var lastSidebarWidth: CGFloat = 0
+    private var prefersSidebar = false
+    private var sidebarObservation: NSKeyValueObservation?
     private let toolbar = NSToolbar(identifier: "Orbit.Compact")
     private static let workspace = ToolbarID("Orbit.Tabs")
     private static let optional: [Action] = [
         .sidebar, .back, .forward, .reload, .site, .new, .library, .downloads, .share, .bookmark,
-        .privateTab, .sleep, .tabs, .reopen, .pin, .mute, .find, .history, .settings, .full
+        .privateTab, .sleep, .tabs, .reopen, .pin, .mute, .find, .history, .settings, .full, .commands
     ]
     private lazy var sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
     lazy var commands = CommandController(owner: owner, fields: [location.field, search])
@@ -81,6 +86,13 @@ final class Chrome: NSObject {
         window.toolbarStyle = .unified
         restoreToolbar()
         buildStage()
+        prefersSidebar = owner.preferences.sidebar
+        sidebarObservation = sidebarItem.observe(\.isCollapsed) { [weak self] _, _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.ready, !self.fullMode, self.sideMode == self.sidebarItem.isCollapsed else { return }
+                self.switchLayout(sidebar: !self.sidebarItem.isCollapsed)
+            }
+        }
         applyLayout()
         ready = true
     }
@@ -145,15 +157,22 @@ final class Chrome: NSObject {
         message.setCustomSpacing(22, after: headline)
         let width = searchBox.widthAnchor.constraint(equalToConstant: 494)
         width.priority = .defaultHigh
+        searchHeight = searchBox.heightAnchor.constraint(equalToConstant: 50)
+        messageCenter = message.centerYAnchor.constraint(equalTo: pages.centerYAnchor, constant: -42)
+        inlineResults.place(in: searchBody)
         NSLayoutConstraint.activate([
             message.centerXAnchor.constraint(equalTo: pages.centerXAnchor),
-            message.centerYAnchor.constraint(equalTo: pages.centerYAnchor, constant: -42),
+            messageCenter, searchHeight,
+            inlineResults.topAnchor.constraint(equalTo: searchBody.topAnchor, constant: 50),
+            inlineResults.leadingAnchor.constraint(equalTo: searchBody.leadingAnchor, constant: 9),
+            inlineResults.trailingAnchor.constraint(equalTo: searchBody.trailingAnchor, constant: -9),
+            inlineResults.bottomAnchor.constraint(equalTo: searchBody.bottomAnchor),
             message.widthAnchor.constraint(lessThanOrEqualTo: pages.widthAnchor, constant: -32),
             detail.widthAnchor.constraint(lessThanOrEqualTo: pages.widthAnchor, constant: -60),
-            searchBox.heightAnchor.constraint(equalToConstant: 50), width,
+            width,
             entry.leadingAnchor.constraint(equalTo: searchBody.leadingAnchor, constant: 18),
             entry.trailingAnchor.constraint(equalTo: searchBody.trailingAnchor, constant: -12),
-            entry.centerYAnchor.constraint(equalTo: searchBody.centerYAnchor),
+            entry.centerYAnchor.constraint(equalTo: searchBody.topAnchor, constant: 25),
             help.widthAnchor.constraint(equalToConstant: 28),
             help.heightAnchor.constraint(equalToConstant: 28)
         ])
@@ -176,7 +195,7 @@ final class Chrome: NSObject {
             primary.title = error == nil ? "Wake Tab" : "Try Again"
             searchBox.isHidden = !blank && !spotlight
             search.placeholderString = tab.isPrivate ? "Private search or address" : "Search or enter address"
-            favorites.isHidden = !blank || spotlight || tab.isPrivate
+            favorites.isHidden = !blank || spotlight || tab.isPrivate || searchHeight.constant > 50
             if !favorites.isHidden { updateFavorites() }
         }
         toolbar.validateVisibleItems()
@@ -211,6 +230,18 @@ final class Chrome: NSObject {
     }
 
     @objc private func listCommands() { showSpotlight(seed: "/") }
+
+    func showInlineResults(_ scroll: NSScrollView?, count: Int) {
+        let available = max(2, Int(pages.bounds.height / 90))
+        let extra = scroll == nil ? 0 : CGFloat(min(count, min(7, available)) * 34 + 10)
+        if let scroll, scroll.superview !== inlineResults { scroll.fill(inlineResults) }
+        searchHeight.constant = 50 + extra
+        messageCenter.constant = -42 + extra / 2
+        inlineResults.isHidden = scroll == nil
+        if scroll != nil { favorites.isHidden = true }
+        else { owner.updateContent() }
+        stage.layoutSubtreeIfNeeded()
+    }
 
     func showSpotlight(seed: String? = nil) {
         spotlight = true
@@ -271,26 +302,34 @@ final class Chrome: NSObject {
     func toggleSidebar() { switchLayout(sidebar: !sideMode) }
 
     func switchLayout(sidebar: Bool) {
+        rememberWidth()
         owner.library.change { $0.sidebar = sidebar }
+        prefersSidebar = sidebar
         fullMode = false
         applyLayout()
     }
 
     func setFull(_ value: Bool) {
+        rememberWidth()
         fullMode = value
         applyLayout()
     }
 
-    func applyLayout() {
+    func applyLayoutFromSettings() {
+        prefersSidebar = owner.preferences.sidebar
+        applyLayout()
+    }
+
+    private func applyLayout() {
         commands.dismiss()
         endSpotlight()
         window.makeFirstResponder(nil)
-        sideMode = !fullMode && owner.preferences.sidebar
+        sideMode = !fullMode && prefersSidebar
         let compact = !fullMode && !sideMode
         window.titlebarAppearsTransparent = !compact
         toolbar.isVisible = compact
-        normalTop.isActive = compact
-        fullTop.isActive = !compact
+        (compact ? fullTop : normalTop)?.isActive = false
+        (compact ? normalTop : fullTop)?.isActive = true
         sidebarItem.isCollapsed = !sideMode
         if sideMode {
             if location.superview !== sidebar.slot {
@@ -304,6 +343,7 @@ final class Chrome: NSObject {
             location.removeFromSuperview()
             location.translatesAutoresizingMaskIntoConstraints = true
             strip.addSubview(location)
+            strip.needsLayout = true
         }
         syncTrafficLights()
         resizeToolbar()
@@ -335,7 +375,10 @@ final class Chrome: NSObject {
     }
 
     func anchor(_ action: Action) -> NSView {
-        if sideMode { return sidebar.slot }
+        if sideMode { return sidebar.control(for: action) ?? sidebar.slot }
+        if !fullMode, let control = toolbar.visibleItems?.first(where: { $0.itemIdentifier.rawValue == action.rawValue })?.view {
+            return control
+        }
         if !fullMode && location.window != nil && !location.isHiddenOrHasHiddenAncestor { return location }
         return stage
     }

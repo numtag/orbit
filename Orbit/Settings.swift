@@ -24,6 +24,14 @@ enum WebsiteRule: String, CaseIterable {
 
 private final class SettingsWindow: NSWindow {
     var recording: ((NSEvent) -> Void)?
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let recording, event.type == .keyDown {
+            recording(event)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if let recording, event.type == .keyDown {
             recording(event)
@@ -194,7 +202,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             })
             row("Tab layout", picker(["Compact", "Sidebar"], index: preferences.sidebar ? 1 : 0) { [weak self] i in
                 self?.library.change { $0.sidebar = i == 1 }
-                self?.app.windows.forEach { $0.chrome.applyLayout() }
+                self?.app.windows.forEach { $0.chrome.applyLayoutFromSettings() }
             })
             row("Address", toggle("Show the entire web address", \.showFullURL))
             row("New tabs", toggle("Show search and favorite links", \.showStart))
@@ -305,12 +313,25 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
         stopRecording()
         recordButton = button
         button.title = "Press keys…"
-        shortcutNote.stringValue = "Use ⌘ or ⌃ with a key. Escape cancels."
+        shortcutNote.stringValue = "Use ⌘ or ⌃ with a key. Delete resets. Esc cancels."
         window.recording = { [weak self] event in
             guard let self else { return }
             if event.keyCode == 53 {
                 self.stopRecording()
                 self.shortcutNote.stringValue = "Recording cancelled."
+                return
+            }
+            if event.keyCode == 51 || event.keyCode == 117 {
+                if let original = action.shortcut,
+                   let conflict = self.preferences.conflict(for: original, except: action) {
+                    self.shortcutNote.stringValue = "Already used by " + conflict
+                    NSSound.beep()
+                    return
+                }
+                self.library.change { $0.shortcuts.removeValue(forKey: action.rawValue) }
+                self.stopRecording()
+                self.app.active?.installMenus()
+                self.shortcutNote.stringValue = "Restored " + action.title
                 return
             }
             guard let binding = KeyBinding(event: event) else { NSSound.beep(); return }
