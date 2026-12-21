@@ -24,6 +24,8 @@ final class Chrome: NSView {
     let primary = NSButton(title: "", target: nil, action: #selector(Browser.primaryAction))
     let shortcuts = NSStackView()
     private let location = NSImageView()
+    private var locationSymbol = ""
+    private var loading = false
     private let sidebarContent = NSView()
     private lazy var sidebar = Design.glass(sidebarContent, radius: 24)
     private var sideOffset: NSLayoutConstraint!
@@ -55,7 +57,7 @@ final class Chrome: NSView {
         let add = Design.button("plus", "New Tab", #selector(Browser.newTab), size: 17)
         for control in [toggle, back, forward, reload, sleep, share, libraryButton, add] { control.target = owner }
 
-        func group(_ controls: [NSButton], tint: NSColor? = nil) -> NSView {
+        func group(_ controls: [NSButton], tint: NSColor? = nil) -> NSGlassEffectView {
             let content = NSView()
             for (index, button) in controls.enumerated() {
                 button.place(in: content)
@@ -78,8 +80,6 @@ final class Chrome: NSView {
         let left = group([toggle, back, forward])
         let right = group([libraryButton, sleep, share])
         let plus = group([add], tint: .systemBlue)
-        add.round(18)
-        add.layer?.backgroundColor = NSColor.systemBlue.cgColor
         add.contentTintColor = .white
 
         for input in [address, search] {
@@ -263,39 +263,52 @@ final class Chrome: NSView {
         }
     }
 
-    func showLocation(_ url: String, loading: Bool) {
-        let symbol = url.isEmpty ? "magnifyingglass" : "globe"
-        let privacy = address.placeholderString?.hasPrefix("Private") == true
-        location.contentTintColor = privacy ? .systemPurple : .secondaryLabelColor
-        location.image = Design.icon(privacy ? "lock.fill" : symbol, url.isEmpty ? "Search" : "Website")
-        let label = loading ? "Stop" : "Reload"
-        reload.image = Design.icon(loading ? "xmark" : "arrow.clockwise", label)
-        reload.toolTip = label
-        reload.setAccessibilityLabel(label)
-        if address.currentEditor() == nil { address.stringValue = url }
+    func showLocation(_ url: String, loading: Bool, isPrivate: Bool) {
+        let symbol = isPrivate ? "lock.fill" : url.isEmpty ? "magnifyingglass" : "globe"
+        if symbol != locationSymbol {
+            locationSymbol = symbol
+            location.contentTintColor = isPrivate ? .systemPurple : .secondaryLabelColor
+            location.image = Design.icon(symbol, isPrivate ? "Private" : url.isEmpty ? "Search" : "Website")
+            let prompt = isPrivate ? "Private search or address" : "Search or enter address"
+            address.placeholderString = prompt
+            address.setAccessibilityLabel(prompt)
+        }
+        if self.loading != loading {
+            self.loading = loading
+            let label = loading ? "Stop" : "Reload"
+            reload.image = Design.icon(loading ? "xmark" : "arrow.clockwise", label)
+            reload.toolTip = label
+            reload.setAccessibilityLabel(label)
+        }
+        if address.currentEditor() == nil && address.stringValue != url { address.stringValue = url }
     }
 }
 
 final class TabRow: NSView {
     let label: NSButton
-    private let selected: Bool
+    let close = Design.button("xmark", "Close Tab", #selector(Browser.closeRow(_:)), size: 11)
+    private var currentSymbol = ""
+    var selected = false {
+        didSet {
+            guard selected != oldValue else { return }
+            label.font = .systemFont(ofSize: 13, weight: selected ? .semibold : .regular)
+            label.contentTintColor = selected ? .systemBlue : .secondaryLabelColor
+            needsDisplay = true
+        }
+    }
 
-    init(index: Int, selected: Bool, owner: Browser) {
-        self.selected = selected
+    init(owner: Browser) {
         label = NSButton(title: "", target: owner, action: #selector(Browser.choose(_:)))
         super.init(frame: .zero)
-        label.tag = index
         label.isBordered = false
         label.alignment = .left
         label.imagePosition = .imageLeading
-        label.font = .systemFont(ofSize: 13, weight: selected ? .semibold : .regular)
+        label.font = .systemFont(ofSize: 13)
         label.lineBreakMode = .byTruncatingTail
-        label.contentTintColor = selected ? .systemBlue : .secondaryLabelColor
+        label.contentTintColor = .secondaryLabelColor
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.place(in: self)
-        let close = Design.button("xmark", "Close Tab", #selector(Browser.closeRow(_:)), size: 11)
         close.target = owner
-        close.tag = index
         close.contentTintColor = .secondaryLabelColor
         close.place(in: self)
         NSLayoutConstraint.activate([
@@ -312,6 +325,19 @@ final class TabRow: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func update(title: String, url: String, symbol: String) {
+        let text = "  " + title
+        if label.title != text {
+            label.title = text
+            label.setAccessibilityLabel(title)
+        }
+        if label.toolTip != url { label.toolTip = url }
+        if currentSymbol != symbol {
+            currentSymbol = symbol
+            label.image = Design.icon(symbol, "Tab")
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard selected else { return }

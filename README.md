@@ -1,6 +1,6 @@
 # Orbit 0.3
 
-A single-window Apple Silicon browser. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The toolbar, sidebar, and New Tab search control use Liquid Glass on macOS 26 and native materials on macOS 15.
+A single-window browser for **Apple Silicon and macOS 27.3 or newer**. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The toolbar, sidebar, and New Tab search control use AppKit’s native Liquid Glass view (`NSGlassEffectView`) directly.
 
 ## Build from source on your Mac
 
@@ -8,7 +8,7 @@ A single-window Apple Silicon browser. Swift and AppKit draw the interface, incl
 
 [Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
 
-Use an arm64 terminal on macOS 15 or newer with full Xcode 26 or newer selected, its first-launch setup complete, and CMake 3.25+ available. With Homebrew, install CMake using `brew install cmake`. Quit any running copy of Orbit, then build and test with one command
+Use a native arm64 terminal on macOS 27.3 or newer. Select full Xcode 27.3 or newer with the macOS 27.3 SDK or later, complete its first-launch setup, and install CMake 3.25+. With Homebrew, install CMake using `brew install cmake`. Quit any running copy of Orbit, then build and test with one command
 
 ```sh
 ./Scripts/verify.sh
@@ -45,7 +45,7 @@ Quit with **⌘Q** or close the window to save regular tab URLs, titles and sele
 
 ## On an 8 GB MacBook Neo
 
-Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank tabs allocate no CEF browser. Live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
+Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank, sleeping and deferred tabs keep their sidebar rows but have no page host view or CEF browser. Switching tabs reuses existing controls. Regular live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
 
 ## Checks
 
@@ -55,7 +55,11 @@ Scripts/test.sh
 python3 Scripts/smoke.py
 ```
 
-The first check runs standalone Swift address tests. The second launches the app against a temporary loopback HTTP server, checks a JavaScript-computed title, navigates forward to another document and back, switches tabs, waits for CEF to close the sleeping browser, wakes it with fresh history, then closes a second live tab and checks that the first is still visible. It verifies the viewport and address field have usable dimensions and requires a clean exit. The macOS workflow runs both and captures New Tab, a local sample page, and a collapsed sidebar in Light and Dark. Download the PNG files from the workflow’s Orbit-screenshots artifact. To reproduce them locally, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots`. Normal builds exclude the capture code. For manual testing, check text entry and editing shortcuts inside a webpage, resize, toggle the sidebar, load a bad domain, retry, and wake a sleeping HTTPS tab.
+The Swift tests cover address parsing, search and library persistence. The smoke test launches the app against a temporary loopback HTTP server. It checks JavaScript, navigation, viewport size, tab switching, sidebar row reuse, sleep and wake, bookmarks, private storage isolation and clean shutdown.
+
+The macOS workflow builds with Xcode 27.3. It verifies the signatures, the arm64 architecture of Orbit and CEF, and the minimum macOS version in the app and all five helpers. `.macos-version` sets the deployment target. If the runner has a newer SDK than its operating system, the build can succeed even when the app cannot launch. CI explicitly skips the smoke test and screenshots on hosts below macOS 27.3.
+
+On supported hosts, CI captures New Tab, a local sample page and a collapsed sidebar in Light and Dark. Download the PNG files from the workflow’s Orbit-screenshots artifact. To reproduce them locally, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots`. Normal builds exclude the capture code.
 
 ## Scope and safety
 

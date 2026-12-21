@@ -7,7 +7,7 @@ if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
   exit 1
 fi
 if ! xcodebuild -version || ! xcrun --find swiftc; then
-  echo "Select full Xcode 26 or newer and complete its first-launch setup." >&2
+  echo "Select full Xcode 27.3 or newer and complete its first-launch setup." >&2
   exit 1
 fi
 if ! command -v cmake >/dev/null; then
@@ -16,7 +16,8 @@ if ! command -v cmake >/dev/null; then
 fi
 cmake --version
 python3 --version
-echo "Testing addresses and search"
+python3 Scripts/check_macos.py host
+echo "Testing addresses, search and library persistence"
 Scripts/test.sh
 echo "Building and verifying the local app"
 Scripts/build.sh

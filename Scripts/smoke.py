@@ -40,15 +40,6 @@ class Fixture(BaseHTTPRequestHandler):
 
 app = Path(__file__).resolve().parents[1] / "build/Release/Orbit.app"
 binary = app / "Contents/MacOS/Orbit"
-frameworks = app / "Contents/Frameworks"
-cef = frameworks / "Chromium Embedded Framework.framework/Chromium Embedded Framework"
-helpers = list(frameworks.glob("*.app/Contents/MacOS/*"))
-if len(helpers) != 5:
-    sys.exit(f"Expected five CEF helpers, found {len(helpers)}")
-for executable in [binary, cef, *helpers]:
-    arch = subprocess.check_output(["lipo", "-archs", executable], text=True).strip()
-    if arch != "arm64":
-        sys.exit(f"Expected arm64 for {executable}, found {arch}")
 
 def run_window(port, marker, **options):
     try:

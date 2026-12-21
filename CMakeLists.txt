@@ -1,9 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
+# Set the target before CMake probes any compilers, including on incremental builds.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/.macos-version" ORBIT_MINIMUM_MACOS LIMIT_COUNT 1)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "${ORBIT_MINIMUM_MACOS}" CACHE STRING "Orbit minimum macOS" FORCE)
+set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Orbit architecture" FORCE)
 project(Orbit VERSION 0.3.0 LANGUAGES C CXX Swift)
-if(NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64" OR NOT PROJECT_ARCH STREQUAL "arm64" OR NOT APPLE OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
+if(NOT APPLE OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
   message(FATAL_ERROR "Use Scripts/build.sh on macOS")
 endif()
 
+set(PROJECT_ARCH arm64)
 list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
 find_package(CEF REQUIRED)
 if(NOT USE_SANDBOX)
@@ -12,8 +17,8 @@ endif()
 set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
 set(CMAKE_XCODE_ATTRIBUTE_ENABLE_USER_SCRIPT_SANDBOXING NO)
 set(CMAKE_XCODE_ATTRIBUTE_CLANG_CXX_LANGUAGE_STANDARD "c++20")
-# Use one deployment target for the application and the CEF wrapper.
-set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0)
+# FindCEF sets its own minimum. Use Orbit's target for the wrapper and every executable.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "${ORBIT_MINIMUM_MACOS}")
 list(REMOVE_ITEM CEF_COMPILER_FLAGS -Werror "-mmacosx-version-min=${CEF_TARGET_SDK}")
 add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" libcef_dll_wrapper)
 set_target_properties(libcef_dll_wrapper PROPERTIES
@@ -41,7 +46,7 @@ orbit_bundle(Orbit Orbit com.numtag.orbit false)
 target_link_libraries(Orbit PRIVATE OrbitEngine)
 set_target_properties(Orbit PROPERTIES
   XCODE_GENERATE_SCHEME YES
-  XCODE_ATTRIBUTE_SWIFT_VERSION 5.0
+  XCODE_ATTRIBUTE_SWIFT_VERSION 6.0
   XCODE_ATTRIBUTE_SWIFT_OBJC_BRIDGING_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/Engine/OrbitEngine.h")
 
 set(app "$<TARGET_BUNDLE_DIR:Orbit>")

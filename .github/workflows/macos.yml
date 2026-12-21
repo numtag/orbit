@@ -4,15 +4,32 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      ORBIT_SCREENSHOTS: "ON"
     steps:
       - uses: actions/checkout@v7
-      - name: Build and test Orbit on Apple Silicon
-        run: Scripts/verify.sh
-        env:
-          ORBIT_SCREENSHOTS: "ON"
+      - name: Check macOS host and toolchain
+        id: runtime
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          python3 Scripts/check_macos.py runner >> "$GITHUB_OUTPUT"
+      - name: Test addresses and library persistence
+        run: Scripts/test.sh
+      - name: Build and verify arm64 app and helpers
+        run: Scripts/build.sh
+      - name: Report build-only verification on older hosts
+        if: steps.runtime.outputs.can_launch == 'false'
+        run: echo "::notice::Runner macOS is below $(<.macos-version). Launch tests and screenshots require a newer host."
+      - name: Test Chromium and capture Orbit windows
+        if: steps.runtime.outputs.can_launch == 'true'
+        run: python3 Scripts/smoke.py
       - name: Upload Orbit window captures
+        if: steps.runtime.outputs.can_launch == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Orbit-screenshots

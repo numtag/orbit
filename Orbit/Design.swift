@@ -50,29 +50,12 @@ enum Design {
         return button
     }
 
-    // Each surface has an explicit frame from its parent. The hosted view fills it.
-    static func glass(_ content: NSView, radius: CGFloat, tint: NSColor? = nil) -> NSView {
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = radius
-            glass.tintColor = tint
-            glass.contentView = content
-            // Retain a subtle edge even when macOS uses an opaque material.
-            glass.wantsLayer = true
-            glass.layer?.cornerRadius = radius
-            glass.layer?.cornerCurve = .continuous
-            glass.layer?.borderWidth = 0.75
-            glass.layer?.borderColor = NSColor.white.withAlphaComponent(0.24).cgColor
-            return glass
-        }
-        let material = NSVisualEffectView()
-        material.blendingMode = .withinWindow
-        material.material = .popover
-        material.state = .active
-        material.round(radius)
-        material.layer?.backgroundColor = tint?.cgColor
-        content.fill(material)
-        return material
+    static func glass(_ content: NSView, radius: CGFloat, tint: NSColor? = nil) -> NSGlassEffectView {
+        let glass = NSGlassEffectView()
+        glass.cornerRadius = radius
+        glass.tintColor = tint
+        glass.contentView = content
+        return glass
     }
 }
 

@@ -2,15 +2,22 @@ import AppKit
 
 @MainActor
 private final class Tab {
-    let host = NSView()
+    let row: TabRow
+    var host: NSView?
     var page: OrbitPage?
     var savedURL = ""
     var savedTitle = ""
     var puttingToSleep = false
     var creationFailed = false
-    var isPrivate = false
+    let isPrivate: Bool
     var deferred = false
     var lastVisit = ""
+
+    init(owner: Browser, isPrivate: Bool = false) {
+        row = TabRow(owner: owner)
+        self.isPrivate = isPrivate
+    }
+
     var site: Site? {
         guard !isPrivate, Address.webURL(url) != nil else { return nil }
         return Site(url: url, title: String(title.prefix(160)))
@@ -59,12 +66,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         NSApp.activate()
         if let session = library.session, !session.tabs.isEmpty {
             for site in session.tabs {
-                let tab = Tab()
+                let tab = Tab(owner: self)
                 tab.savedURL = site.url
                 tab.savedTitle = site.title
                 tab.deferred = !site.sleeping && Address.webURL(site.url) != nil
-                tab.host.fill(chrome.pages)
-                tabs.append(tab)
+                append(tab)
             }
             select(tabs[tabs.indices.contains(session.selected) ? session.selected : 0])
         } else {
@@ -95,30 +101,39 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc func privateTab() { createTab(privateMode: true) }
 
     private func createTab(privateMode: Bool) {
-        let tab = Tab()
-        tab.isPrivate = privateMode
-        tabs.append(tab)
-        tab.host.fill(chrome.pages)
+        let tab = Tab(owner: self, isPrivate: privateMode)
+        append(tab)
         select(tab)
         focusAddress()
     }
 
+    private func append(_ tab: Tab) {
+        tabs.append(tab)
+        chrome.rows.addArrangedSubview(tab.row)
+        tab.row.widthAnchor.constraint(equalTo: chrome.rows.widthAnchor).isActive = true
+        chrome.count.stringValue = String(tabs.count)
+        updateRow(tab)
+    }
+
     private func select(_ tab: Tab) {
         window.makeFirstResponder(nil)
-        current = tab
+        if current !== tab {
+            current?.host?.isHidden = true
+            current?.row.selected = false
+            current = tab
+            tab.row.selected = true
+        }
         chrome.search.stringValue = ""
-        for item in tabs { item.host.isHidden = item !== tab }
         if tab.deferred && !quitting {
             tab.deferred = false
             navigate(tab.savedURL)
+        } else {
+            updateContent()
+            tab.page?.focus()
+            checkSmoke()
         }
-        tab.page?.focus()
-        update()
-        if let index = tabs.firstIndex(where: { $0 === tab }) {
-            let row = chrome.rows.arrangedSubviews[index]
-            chrome.rows.layoutSubtreeIfNeeded()
-            row.scrollToVisible(row.bounds)
-        }
+        chrome.rows.layoutSubtreeIfNeeded()
+        tab.row.scrollToVisible(tab.row.bounds)
     }
 
     private func navigate(_ address: String) {
@@ -143,10 +158,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             if self.downloads.count > 30 { self.downloads.removeLast() }
         }
         chrome.layoutSubtreeIfNeeded()
-        tab.host.isHidden = false
+        let host = NSView(frame: chrome.pages.bounds)
+        host.autoresizingMask = [.width, .height]
+        chrome.pages.addSubview(host)
         tab.savedURL = address
-        tab.creationFailed = !engine.attach(tab.host, address: address)
-        if !tab.creationFailed {
+        tab.creationFailed = !engine.attach(host, address: address)
+        if tab.creationFailed {
+            host.removeFromSuperview()
+        } else {
+            tab.host = host
             tab.page = engine
             engine.changed = { [weak self, weak tab] in
                 guard let self, let tab else { return }
@@ -155,9 +175,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                     tab.lastVisit = site.url
                     self.library.visit(site)
                 }
-                if tab === self.current { self.updateContent() }
-                self.updateRow(tab)
-                self.checkSmoke()
+                self.update(tab)
             }
             engine.openTab = { [weak self, weak tab] target in
                 guard let self, let tab, let url = Address.webURL(target) else { return }
@@ -167,16 +185,18 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             engine.closed = { [weak self, weak tab] in
                 guard let self, let tab else { return }
                 tab.page = nil
+                tab.host?.removeFromSuperview()
+                tab.host = nil
                 if tab.puttingToSleep {
                     tab.puttingToSleep = false
-                    self.update()
+                    self.update(tab)
                 } else {
                     self.remove(tab)
                 }
             }
             engine.focus()
         }
-        update()
+        update(tab)
     }
 
     @objc func focusAddress() {
@@ -230,7 +250,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         else { page?.reload() }
     }
     @objc func toggleSidebar() { chrome.toggle() }
-    @objc func choose(_ sender: NSButton) { select(tabs[sender.tag]) }
+    @objc func choose(_ sender: NSButton) {
+        if let tab = tabs.first(where: { $0.row.label === sender }) { select(tab) }
+    }
     @objc func nextTab() { shift(1) }
     @objc func previousTab() { shift(-1) }
 
@@ -260,7 +282,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         tab.page?.discard()
     }
 
-    @objc func closeRow(_ sender: NSButton) { close(tabs[sender.tag]) }
+    @objc func closeRow(_ sender: NSButton) {
+        if let tab = tabs.first(where: { $0.row.close === sender }) { close(tab) }
+    }
     @objc func closeTab() { if let current { close(current) } }
 
     private func close(_ tab: Tab) {
@@ -272,7 +296,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func remove(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tabs.remove(at: index)
-        tab.host.removeFromSuperview()
+        tab.row.removeFromSuperview()
+        chrome.count.stringValue = String(tabs.count)
         if tabs.isEmpty {
             if !quitting { library.save([], selected: 0) }
             current = nil
@@ -280,8 +305,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             OrbitFinish()
         } else if current === tab {
             select(tabs[min(index, tabs.count - 1)])
-        } else {
-            update()
         }
     }
 
@@ -304,48 +327,36 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         for tab in tabs { close(tab) }
     }
 
-    private func update() {
-        updateContent()
-        chrome.count.stringValue = String(tabs.count)
-        for row in chrome.rows.arrangedSubviews { row.removeFromSuperview() }
-        for (index, tab) in tabs.enumerated() {
-            let row = TabRow(index: index, selected: tab === current, owner: self)
-            chrome.rows.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: chrome.rows.widthAnchor).isActive = true
-            updateRow(tab)
-        }
+    private func update(_ tab: Tab) {
+        if tab === current { updateContent() }
+        updateRow(tab)
         checkSmoke()
     }
 
     private func updateRow(_ tab: Tab) {
-        guard let index = tabs.firstIndex(where: { $0 === tab }),
-              chrome.rows.arrangedSubviews.indices.contains(index),
-              let row = chrome.rows.arrangedSubviews[index] as? TabRow else { return }
-        let label = row.label
-        label.title = "  " + (tab.isPrivate ? "Private · " : "") + tab.title
-        label.toolTip = tab.url
         let symbol: String
         if let page = tab.page {
             symbol = page.loading ? "hourglass" : "globe"
         } else {
             symbol = tab.url.isEmpty ? "circle.circle" : "moon.zzz"
         }
-        label.image = Design.icon(tab.isPrivate ? "lock.fill" : tab.deferred ? "globe" : symbol, tab.title)
+        let title = (tab.isPrivate ? "Private · " : "") + tab.title
+        tab.row.update(title: title, url: tab.url, symbol: tab.isPrivate ? "lock.fill" : tab.deferred ? "globe" : symbol)
     }
 
     private func updateContent() {
         guard let tab = current else { return }
         window.title = tab.isPrivate ? "Private — Orbit" : tab.title + " — Orbit"
-        chrome.address.placeholderString = tab.isPrivate ? "Private search or address" : "Search or enter address"
         chrome.back.isEnabled = page?.canGoBack ?? false
         chrome.forward.isEnabled = page?.canGoForward ?? false
         chrome.reload.isEnabled = page != nil
         chrome.sleep.isEnabled = page != nil && Address.webURL(tab.url) != nil
         chrome.share.isEnabled = chrome.sleep.isEnabled
-        chrome.showLocation(tab.url, loading: page?.loading ?? false)
+        chrome.showLocation(tab.url, loading: page?.loading ?? false, isPrivate: tab.isPrivate)
         let failed = tab.creationFailed || page?.failure != nil
-        tab.host.isHidden = failed || page == nil
-        chrome.message.isHidden = !tab.host.isHidden
+        let showPage = !failed && page != nil
+        tab.host?.isHidden = !showPage
+        chrome.message.isHidden = showPage
         let blank = !failed && page == nil && tab.url.isEmpty
         chrome.detail.isHidden = blank
         chrome.shortcuts.isHidden = !blank
@@ -404,11 +415,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         case 3 where page?.title == "42" && page?.canGoForward == true && page?.loading == false:
             smokeStage = 4
             DispatchQueue.main.async {
+                let first = self.current!
+                let row = first.row
                 self.newTab()
+                precondition(self.current?.host == nil && !row.selected && first.host?.isHidden == true)
                 self.previousTab()
-                self.suspend(self.current!)
+                precondition(self.current === first && self.chrome.rows.arrangedSubviews.first === row && row.selected)
+                self.suspend(first)
             }
         case 4 where tabs.count == 2 && current?.page == nil && current?.savedTitle == "42":
+            precondition(current?.host == nil)
             smokeStage = 5
             DispatchQueue.main.async { self.primaryAction() }
         case 5 where page?.title == "42" && page?.loading == false && page?.canGoBack == false:
@@ -423,7 +439,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             DispatchQueue.main.async { self.closeTab() }
         case 7 where tabs.count == 1 && page?.title == "42":
             smokeStage = 0
-            precondition(window.isVisible && current?.host.isHidden == false)
+            precondition(window.isVisible && current?.host?.isHidden == false)
             precondition(chrome.address.bounds.width > 100 && chrome.address.stringValue.hasSuffix("/first"))
             smokeStage = 8
             DispatchQueue.main.async {
