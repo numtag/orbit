@@ -14,7 +14,9 @@ class Fixture(BaseHTTPRequestHandler):
             self.end_headers()
             return
         pages = {
+            "/private": b"<script>document.title=localStorage.orbit ? 'Shared' : 'Isolated'</script>",
             "/first": b"""<h1>Orbit</h1><script>
+                localStorage.orbit = 'normal';
                 function checkSize() {
                     if (innerWidth >= 400 && innerHeight >= 250)
                         document.title = 6 * 7;

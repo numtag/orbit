@@ -6,6 +6,8 @@ FOUNDATION_EXPORT int OrbitRun(void (^ready)(void), void (^requestQuit)(void));
 FOUNDATION_EXPORT void OrbitFinish(void);
 
 @interface OrbitPage : NSObject
+@property(nonatomic) BOOL ephemeral;
+@property(nonatomic, copy, nullable) void (^transfer)(unsigned int, NSString *, NSString *, int, BOOL);
 @property(nonatomic, copy, nullable) void (^changed)(void);
 @property(nonatomic, copy, nullable) void (^closed)(void);
 @property(nonatomic, copy, nullable) void (^openTab)(NSString *);

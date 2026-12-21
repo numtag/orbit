@@ -75,7 +75,7 @@ static NSString *Text(const CefString& text) {
 
 class PageClient final : public CefClient, public CefDisplayHandler,
                          public CefLoadHandler, public CefLifeSpanHandler,
-                         public CefRequestHandler, public CefFocusHandler {
+                         public CefRequestHandler, public CefFocusHandler, public CefDownloadHandler {
  public:
   explicit PageClient(OrbitPage *page, NSView *parent) : page_(page), parent_(parent) {}
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -83,6 +83,23 @@ class PageClient final : public CefClient, public CefDisplayHandler,
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+  bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
+                        const CefString&, CefRefPtr<CefBeforeDownloadCallback> callback) override {
+    // Require Chromium's Save As dialog even for a server-suggested filename.
+    callback->Continue(CefString(), true);
+    return true;
+  }
+  void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
+                         CefRefPtr<CefDownloadItemCallback>) override {
+    auto update = page_.transfer;
+    if (!update || !item->IsValid()) return;
+    int progress = item->IsComplete() ? 100 :
+        (item->IsCanceled() || item->IsInterrupted() ? -2 : item->GetPercentComplete());
+    update(item->GetId(), Text(item->GetSuggestedFileName()), Text(item->GetFullPath()),
+           progress, item->IsComplete());
+  }
 
   bool OnSetFocus(CefRefPtr<CefBrowser>, FocusSource source) override {
     return [parent_ isHiddenOrHasHiddenAncestor] || source == FOCUS_SOURCE_NAVIGATION;
@@ -164,8 +181,13 @@ class PageClient final : public CefClient, public CefDisplayHandler,
   info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(parent),
                   CefRect(0, 0, (int)parent.bounds.size.width, (int)parent.bounds.size.height));
   info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  CefRefPtr<CefRequestContext> context;
+  if (self.ephemeral) {
+    context = CefRequestContext::CreateContext(CefRequestContextSettings(), nullptr);
+    if (!context || !context->GetCachePath().empty()) return false;
+  }
   _browser = CefBrowserHost::CreateBrowserSync(info, new PageClient(self, parent),
-      CefString(address.UTF8String), CefBrowserSettings(), nullptr, nullptr);
+      CefString(address.UTF8String), CefBrowserSettings(), nullptr, context);
   return _browser != nullptr;
 }
 - (void)navigate:(NSString *)address {

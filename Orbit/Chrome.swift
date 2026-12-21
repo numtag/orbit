@@ -13,6 +13,7 @@ final class Chrome: NSView {
     let forward = Design.button("chevron.right", "Forward", #selector(Browser.forward))
     let reload = Design.button("arrow.clockwise", "Reload", #selector(Browser.refresh))
     let sleep = Design.button("moon", "Put Tab to Sleep", #selector(Browser.sleepTab))
+    let libraryButton = Design.button("books.vertical", "Library", #selector(Browser.showLibrary))
     let share = Design.button("square.and.arrow.up", "Share Page", #selector(Browser.sharePage))
     let pages = NSView()
     let rows = NSStackView()
@@ -52,7 +53,7 @@ final class Chrome: NSView {
     private func buildToolbar(_ owner: Browser) {
         let toggle = Design.button("sidebar.left", "Toggle Sidebar", #selector(Browser.toggleSidebar))
         let add = Design.button("plus", "New Tab", #selector(Browser.newTab), size: 17)
-        for control in [toggle, back, forward, reload, sleep, share, add] { control.target = owner }
+        for control in [toggle, back, forward, reload, sleep, share, libraryButton, add] { control.target = owner }
 
         func group(_ controls: [NSButton], tint: NSColor? = nil) -> NSView {
             let content = NSView()
@@ -75,7 +76,7 @@ final class Chrome: NSView {
             return surface
         }
         let left = group([toggle, back, forward])
-        let right = group([sleep, share])
+        let right = group([libraryButton, sleep, share])
         let plus = group([add], tint: .systemBlue)
         add.round(18)
         add.layer?.backgroundColor = NSColor.systemBlue.cgColor
@@ -264,7 +265,9 @@ final class Chrome: NSView {
 
     func showLocation(_ url: String, loading: Bool) {
         let symbol = url.isEmpty ? "magnifyingglass" : "globe"
-        location.image = Design.icon(symbol, url.isEmpty ? "Search" : "Website")
+        let privacy = address.placeholderString?.hasPrefix("Private") == true
+        location.contentTintColor = privacy ? .systemPurple : .secondaryLabelColor
+        location.image = Design.icon(privacy ? "lock.fill" : symbol, url.isEmpty ? "Search" : "Website")
         let label = loading ? "Stop" : "Reload"
         reload.image = Design.icon(loading ? "xmark" : "arrow.clockwise", label)
         reload.toolTip = label

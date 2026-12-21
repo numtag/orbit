@@ -1,10 +1,10 @@
-# Orbit 0.2
+# Orbit 0.3
 
 A single-window Apple Silicon browser. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The toolbar, sidebar, and New Tab search control use Liquid Glass on macOS 26 and native materials on macOS 15.
 
 ## Build from source on your Mac
 
-**Orbit 0.2 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
+**Orbit 0.3 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
 
 [Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
 
@@ -33,6 +33,16 @@ The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Ch
 - **⌘[ / ⌘]** navigate back and forward. **⌘R** reloads or stops the current load.
 - **⇧⌘S** or the moon button offers to put a tab to sleep. Confirming releases its Chromium view and keeps its title and URL in memory. Select **Wake Tab** to reload it. Unsaved work, in-page state and navigation history are lost when sleeping.
 
+## Library and privacy
+
+Open the books button or press **⇧⌘B**. **⌘D** toggles a bookmark for the current regular page. Selecting a bookmark or recent page opens it in another tab. History keeps the latest 200 distinct addresses. Clear History removes this list only, leaving cookies, bookmarks and sessions alone.
+
+Downloads use Chromium’s Save As dialog. Keep the tab open until the transfer finishes. Reopen Library → Downloads to refresh progress or reveal a saved file in Finder. The list holds up to 30 regular transfers from this run.
+
+**⇧⌘P** creates a private tab with its own in-memory website storage. Each private tab is independent, including popups. Closing or sleeping it discards its context. Orbit excludes private tabs from bookmarks, history, session restore and the download list. Files you save remain on disk. Private tabs remain visible in the sidebar and do not hide traffic from websites or networks.
+
+Quit with **⌘Q** or close the window to save regular tab URLs, titles and selection. At launch only the selected page loads. Other pages wait until selected and sleeping tabs stay asleep. Closing individual tabs removes them. Restore does not preserve form contents, back history or unsaved work.
+
 ## On an 8 GB MacBook Neo
 
 Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank tabs allocate no CEF browser. Live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
@@ -49,6 +59,6 @@ The first check runs standalone Swift address tests. The second launches the app
 
 ## Scope and safety
 
-This is an early development build. The app uses CEF's sandbox initialization and ad hoc local signing. It has no automatic security updates, notarization, extension support, session restore, or download manager. Avoid sensitive browsing. Site data persists under `~/Library/Application Support/com.numtag.orbit`. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
+This is an early development build. The app uses CEF's sandbox initialization and ad hoc local signing. It has no automatic security updates, notarization, extension support, or extension marketplace. Avoid sensitive browsing. Site data persists under `~/Library/Application Support/com.numtag.orbit`. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
 
 For CEF upgrades, select a stable macOS arm64 minimal archive from the [CEF index](https://cef-builds.spotifycdn.com/index.json), verify the published checksum and update both version and SHA-256 in `Scripts/cef.sh`. Rebuild and rerun the smoke test. The bundle includes the CEF license and Chromium credits.

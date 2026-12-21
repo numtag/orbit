@@ -8,6 +8,13 @@ private final class Tab {
     var savedTitle = ""
     var puttingToSleep = false
     var creationFailed = false
+    var isPrivate = false
+    var deferred = false
+    var lastVisit = ""
+    var site: Site? {
+        guard !isPrivate, Address.webURL(url) != nil else { return nil }
+        return Site(url: url, title: String(title.prefix(160)))
+    }
 
     var url: String { page?.address ?? savedURL }
     var title: String {
@@ -28,6 +35,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var page: OrbitPage? { current?.page }
     private let smokePort = ProcessInfo.processInfo.environment["ORBIT_SMOKE_PORT"].flatMap { UInt16($0) }
     private var smokeStage = 0
+    private lazy var library = Library(smokePort == nil ? .standard : nil)
+    private var quitting = false
+    private var downloads: [(id: UInt32, label: String, path: String?)] = []
 
     func start() {
         NSApp.setActivationPolicy(.regular)
@@ -47,7 +57,19 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
-        newTab()
+        if let session = library.session, !session.tabs.isEmpty {
+            for site in session.tabs {
+                let tab = Tab()
+                tab.savedURL = site.url
+                tab.savedTitle = site.title
+                tab.deferred = !site.sleeping && Address.webURL(site.url) != nil
+                tab.host.fill(chrome.pages)
+                tabs.append(tab)
+            }
+            select(tabs[tabs.indices.contains(session.selected) ? session.selected : 0])
+        } else {
+            newTab()
+        }
         if let port = smokePort {
             #if ORBIT_SCREENSHOTS
             if let capture {
@@ -69,8 +91,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
     }
 
-    @objc func newTab() {
+    @objc func newTab() { createTab(privateMode: false) }
+    @objc func privateTab() { createTab(privateMode: true) }
+
+    private func createTab(privateMode: Bool) {
         let tab = Tab()
+        tab.isPrivate = privateMode
         tabs.append(tab)
         tab.host.fill(chrome.pages)
         select(tab)
@@ -82,6 +108,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         current = tab
         chrome.search.stringValue = ""
         for item in tabs { item.host.isHidden = item !== tab }
+        if tab.deferred && !quitting {
+            tab.deferred = false
+            navigate(tab.savedURL)
+        }
         tab.page?.focus()
         update()
         if let index = tabs.firstIndex(where: { $0 === tab }) {
@@ -102,6 +132,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
         // New and sleeping tabs do not own a Chromium browser.
         let engine = OrbitPage()
+        engine.ephemeral = tab.isPrivate
+        engine.transfer = { [weak self, weak tab] id, name, path, progress, complete in
+            guard let self, let tab, !tab.isPrivate else { return }
+            let file = path.isEmpty ? name : (path as NSString).lastPathComponent
+            let state = complete ? "Saved" : progress == -2 ? "Stopped" :
+                progress < 0 ? "Downloading" : "\(progress)%"
+            self.downloads.removeAll { $0.id == id }
+            self.downloads.insert((id, "\(state) · \(file)", complete ? path : nil), at: 0)
+            if self.downloads.count > 30 { self.downloads.removeLast() }
+        }
         chrome.layoutSubtreeIfNeeded()
         tab.host.isHidden = false
         tab.savedURL = address
@@ -110,13 +150,18 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             tab.page = engine
             engine.changed = { [weak self, weak tab] in
                 guard let self, let tab else { return }
+                if let page = tab.page, !page.loading, page.failure == nil,
+                   let site = tab.site, tab.lastVisit != site.url {
+                    tab.lastVisit = site.url
+                    self.library.visit(site)
+                }
                 if tab === self.current { self.updateContent() }
                 self.updateRow(tab)
                 self.checkSmoke()
             }
-            engine.openTab = { [weak self] target in
-                guard let self, let url = Address.webURL(target) else { return }
-                self.newTab()
+            engine.openTab = { [weak self, weak tab] target in
+                guard let self, let tab, let url = Address.webURL(target) else { return }
+                self.createTab(privateMode: tab.isPrivate)
                 self.navigate(url.absoluteString)
             }
             engine.closed = { [weak self, weak tab] in
@@ -229,6 +274,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         tabs.remove(at: index)
         tab.host.removeFromSuperview()
         if tabs.isEmpty {
+            if !quitting { library.save([], selected: 0) }
             current = nil
             window.orderOut(nil)
             OrbitFinish()
@@ -245,6 +291,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     @objc func quit() {
+        if !quitting {
+            let normal = tabs.filter { !$0.isPrivate }
+            let sites = normal.map { tab -> Site in
+                var site = tab.site ?? Site(url: "", title: "")
+                site.sleeping = !tab.deferred && tab.page == nil && !site.url.isEmpty
+                return site
+            }
+            library.save(sites, selected: normal.firstIndex { $0 === current } ?? 0)
+            quitting = true
+        }
         for tab in tabs { close(tab) }
     }
 
@@ -266,7 +322,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               chrome.rows.arrangedSubviews.indices.contains(index),
               let row = chrome.rows.arrangedSubviews[index] as? TabRow else { return }
         let label = row.label
-        label.title = "  " + tab.title
+        label.title = "  " + (tab.isPrivate ? "Private · " : "") + tab.title
         label.toolTip = tab.url
         let symbol: String
         if let page = tab.page {
@@ -274,12 +330,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         } else {
             symbol = tab.url.isEmpty ? "circle.circle" : "moon.zzz"
         }
-        label.image = Design.icon(symbol, tab.title)
+        label.image = Design.icon(tab.isPrivate ? "lock.fill" : tab.deferred ? "globe" : symbol, tab.title)
     }
 
     private func updateContent() {
         guard let tab = current else { return }
-        window.title = tab.title + " — Orbit"
+        window.title = tab.isPrivate ? "Private — Orbit" : tab.title + " — Orbit"
+        chrome.address.placeholderString = tab.isPrivate ? "Private search or address" : "Search or enter address"
         chrome.back.isEnabled = page?.canGoBack ?? false
         chrome.forward.isEnabled = page?.canGoForward ?? false
         chrome.reload.isEnabled = page != nil
@@ -299,7 +356,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             chrome.detail.stringValue = page?.failure ?? "Chromium could not start this tab."
             chrome.primary.title = "Try Again"
         } else if page == nil {
-            chrome.headline.stringValue = blank ? "Orbit" : "Tab asleep"
+            chrome.headline.stringValue = blank ? (tab.isPrivate ? "Private" : "Orbit") : "Tab asleep"
             chrome.detail.stringValue = blank ? "" : tab.title
             chrome.primary.title = "Wake Tab"
         }
@@ -368,9 +425,87 @@ final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             smokeStage = 0
             precondition(window.isVisible && current?.host.isHidden == false)
             precondition(chrome.address.bounds.width > 100 && chrome.address.stringValue.hasSuffix("/first"))
+            smokeStage = 8
+            DispatchQueue.main.async {
+                self.bookmark()
+                precondition(self.library.bookmarks.count == 1)
+                self.privateTab()
+                self.navigate("http://127.0.0.1:\(port)/private")
+            }
+        case 8 where page?.title == "Isolated" && page?.loading == false:
+            smokeStage = 0
+            precondition(current?.site == nil && !library.history.contains { $0.url.hasSuffix("/private") })
             print("ORBIT_SMOKE_OK")
             DispatchQueue.main.async { self.quit() }
         default: break
         }
+    }
+}
+
+extension Browser {
+    @objc func bookmark() {
+        guard let site = current?.site else { NSSound.beep(); return }
+        library.toggle(site)
+    }
+
+    @objc func showLibrary() {
+        let menu = NSMenu()
+        @discardableResult
+        func item(_ parent: NSMenu, _ title: String, _ action: Selector?) -> NSMenuItem {
+            let entry = parent.addItem(withTitle: title, action: action, keyEquivalent: "")
+            entry.target = self
+            return entry
+        }
+        func section(_ title: String) -> NSMenu {
+            let submenu = NSMenu(title: title)
+            item(menu, title, nil).submenu = submenu
+            return submenu
+        }
+        if let site = current?.site {
+            let saved = library.bookmarks.contains { $0.url == site.url }
+            item(menu, saved ? "Remove Bookmark" : "Bookmark This Page", #selector(bookmark))
+        }
+        item(menu, "New Private Tab", #selector(privateTab))
+        menu.addItem(.separator())
+        for (title, sites) in [("Bookmarks", library.bookmarks), ("History", library.history)] {
+            let list = section(title)
+            if sites.isEmpty { item(list, "Empty", nil) }
+            for site in sites {
+                let entry = item(list, String(site.label.prefix(64)), #selector(openSite(_:)))
+                entry.representedObject = site.url
+                entry.toolTip = site.url
+            }
+            if title == "History" && !sites.isEmpty {
+                list.addItem(.separator())
+                item(list, "Clear History", #selector(clearHistory))
+            }
+        }
+        let list = section("Downloads")
+        item(list, "Open Downloads Folder", #selector(downloadFolder))
+        for download in downloads {
+            let entry = item(list, download.label, download.path == nil ? nil : #selector(reveal(_:)))
+            entry.representedObject = download.path
+        }
+        let button = chrome.libraryButton
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
+    }
+
+    @objc private func openSite(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? String, let url = Address.webURL(value) else { return }
+        createTab(privateMode: current?.isPrivate == true)
+        navigate(url.absoluteString)
+    }
+
+    @objc private func clearHistory() { library.clearHistory() }
+
+    @objc private func downloadFolder() {
+        if let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func reveal(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String, !path.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 }

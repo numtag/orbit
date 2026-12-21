@@ -23,3 +23,21 @@ for input in ["orbit", "C++ & Swift #1", "what is a .zip?", "月"] {
     precondition(!url.absoluteString.contains("+"))
 }
 print("Passed \(cases.count + 4) address and search checks")
+
+let suite = UUID().uuidString
+let preferences = UserDefaults(suiteName: suite)!
+defer { preferences.removePersistentDomain(forName: suite) }
+var library = Library(preferences)
+for i in 0...210 { library.visit(Site(url: "https://example.org/\(i)", title: String(i))) }
+let favorite = library.history[3]
+library.visit(favorite)
+library.toggle(favorite)
+library.save([favorite, library.history[1]], selected: 1)
+var reopened = Library(preferences)
+precondition(reopened.history.count == 200 && reopened.history.first == favorite)
+precondition(reopened.bookmarks == [favorite] && reopened.session?.selected == 1)
+precondition(reopened.session?.tabs.first == favorite)
+reopened.clearHistory()
+reopened.toggle(favorite)
+precondition(Library(preferences).history.isEmpty && Library(preferences).bookmarks.isEmpty)
+print("Library persistence checks passed")

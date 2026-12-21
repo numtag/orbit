@@ -26,6 +26,10 @@ extension Browser {
         add(file, "Close Tab", #selector(closeTab), "w")
         add(file, "Put Tab to Sleep…", #selector(sleepTab), "s", [.command, .shift])
 
+        add(file, "New Private Tab", #selector(privateTab), "p", [.command, .shift])
+        let libraryMenu = menu("Library")
+        add(libraryMenu, "Bookmark or Remove Page", #selector(bookmark), "d")
+        add(libraryMenu, "Show Library", #selector(showLibrary), "b", [.command, .shift])
         let edit = menu("Edit")
         for (title, action, key) in [
             ("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("Cut", "cut:", "x"),
