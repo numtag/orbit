@@ -1,12 +1,12 @@
-# Orbit 0.3
+# Orbit 0.4
 
-A single-window browser for **Apple Silicon and macOS 27.3 or newer**. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The toolbar, sidebar, and New Tab search control use AppKit’s native Liquid Glass view (`NSGlassEffectView`) directly.
+Orbit is a browser for **Apple Silicon Macs running macOS 27.3 or newer**. Its interface is Swift and AppKit. Each live page is a windowed Chromium Embedded Framework (CEF) child view, connected through Objective-C++. There’s no SwiftUI, HTML browser chrome, wallpaper or custom artwork. AppKit supplies the unified toolbar, sidebar, Liquid Glass, translucent blank surface, typography and SF Symbols.
 
-[Reset or uninstall Orbit](#reset-orbit-or-remove-it-completely) · [Import data from an older build before first launch](#upgrading-from-a-previous-build)
+[Build from source](#build-from-source-on-your-mac) · [Use the Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely) · [Upgrade](#upgrading-from-a-previous-build)
 
 ## Build from source on your Mac
 
-**Orbit 0.3 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
+**Orbit 0.4 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
 
 [Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
 
@@ -24,33 +24,70 @@ open build/Release/Orbit.app
 
 The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally. For Xcode development, open the generated project and choose the Orbit scheme. Regenerate with the script after changing the source list or CEF version.
 
-## Browse
+## Choose a layout
 
-- **New Tab** opens with a static AppKit wallpaper and an editable search field. Press Return or click the arrow to navigate. Choose Apple, GitHub, Wikipedia, YouTube, or Maps to open a site in that tab. No shortcut makes a network request until you click it.
-- **Appearance** at the bottom of the sidebar switches between System, Light, and Dark. Orbit remembers your choice. A website can use its own colors.
-- **Share** opens the native macOS share menu for the current web address.
+**Compact** is the default. A real `NSToolbar` in the unified style keeps the standard traffic lights, tabs, address and actions on one line. The selected tab becomes the centered address field. Pinned tabs stay first. Narrow tabs use system letter symbols. Show All Tabs gives access to overflow. Choose **View → Customize Toolbar…** to rearrange controls or add Back, Forward, Downloads, Share and other actions. Orbit saves the item order inside its profile.
 
-- **⌘L** selects the address field. Enter an HTTP(S) address or search DuckDuckGo. Bare domains default to HTTPS and localhost defaults to HTTP.
-- **⌘T / ⌘W** open and close tabs. Closing the last tab quits. **Control-Tab** and **Control-Shift-Tab** switch tabs. **Control-⌘S** toggles the sidebar.
-- **⌘[ / ⌘]** navigate back and forward. **⌘R** reloads or stops the current load.
-- **⇧⌘S** or the moon button offers to put a tab to sleep. Confirming releases its Chromium view and keeps its title and URL in memory. Select **Wake Tab** to reload it. Unsaved work, in-page state and navigation history are lost when sleeping.
+**Sidebar** moves the same address field beneath the traffic lights. Pinned and regular tabs follow, with controls along the bottom. Drag the divider to resize. Use the sidebar button or **⌃⌘S** to switch between layouts. Each window can switch independently. Settings → Appearance changes the layout across windows.
 
-## Library and privacy
+**Full Mode** hides the toolbar, sidebar and traffic lights in a regular desktop window. Use **⇧⌘F** to toggle it. Escape dismisses the current search or Find field first, then restores the layout. **⌃⌘F** is the separate macOS full-screen command.
 
-Open the books button or press **⇧⌘B**. **⌘D** toggles a bookmark for the current regular page. Selecting a bookmark or recent page opens it in another tab. History keeps the latest 200 distinct addresses. Clear History removes this list only, leaving cookies, bookmarks and sessions alone.
+A new tab opens on a system material with a centered search field and up to four text links from your bookmarks. With no bookmarks, Orbit offers Apple, GitHub, Wikipedia and Maps. These links are local until selected. Turn off **Show search and favorite links** in Appearance for a plain blank tab. System, Light and Dark follow AppKit appearance rules. Websites may choose their own colors.
 
-Orbit suggests your usual Downloads folder in Chromium’s Save As dialog. Keep the tab open until the transfer finishes. Reopen Library → Downloads to refresh progress or reveal a saved file in Finder. The list holds up to 30 regular transfers from this run.
+## Command Bar
 
-**⇧⌘P** creates a private tab with its own in-memory website storage. Each private tab is independent, including popups. Closing or sleeping it discards its context. Orbit excludes private tabs from bookmarks, history, session restore and the download list. Files you save remain on disk. Private tabs remain visible in the sidebar and do not hide traffic from websites or networks.
+Press **⌘L** to select the full address, or **⌘K** to browse commands in the middle of the window. Both fields accept HTTP(S) addresses, searches, commands and bangs. Bare domains open over HTTPS. Localhost uses HTTP. The resting field shows the host and any port. HTTP stays explicit. Enable the entire address in Appearance. A thin progress line follows Chromium’s page load and respects Reduce Motion.
 
-Quit with **⌘Q** or close the window to save regular tab URLs, titles and selection. At launch only the selected page loads. Other pages wait until selected and sleeping tabs stay asleep. Closing individual tabs removes them. Restore does not preserve form contents, back history or unsaved work.
+- Type `/` to browse actions. Try `/pin`, `/duplicate`, `/sleep`, `/reopen`, `/mute`, `/site`, `/history`, `/compact`, `/sidebar`, `/full` or `/settings`.
+- Type `!` to pick a search service, or enter a query such as `!gh swift appkit` or `!w Saturn`. Unknown commands and bangs stay local.
+- Use ↑, ↓, Tab or Shift-Tab, then Return. Escape cancels. Command-Return opens a web destination in another tab.
+- Text suggestions come from matching open tabs in this window, bookmarks and recent history. Private tabs only suggest other private tabs. You can disable local suggestions in General. Search terms are sent to the selected provider on submission.
+
+| Prefix | Search service | Prefix | Search service |
+| --- | --- | --- | --- |
+| `!d` | DuckDuckGo, the default | `!g` | Google |
+| `!b` | Brave Search | `!bing` | Bing |
+| `!w` | Wikipedia | `!yt` | YouTube |
+| `!gh` | GitHub | `!maps` | Apple Maps |
+
+## Keyboard, mouse and trackpad
+
+| Default | Action |
+| --- | --- |
+| ⌘N / ⇧⌘N | New window / new private window |
+| ⌘T / ⇧⌘P | New tab / new private tab |
+| ⌘W / ⇧⌘W / ⇧⌘T | Close tab / close window / reopen a recently closed regular page |
+| ⌃Tab / ⌃⇧Tab | Next / previous tab |
+| ⌘1 through ⌘8 / ⌘9 | Numbered tab / last tab |
+| ⌘[ / ⌘] / ⌘R | Back / forward / reload or stop |
+| ⌘F / ⌘G / ⇧⌘G | Find / next match / previous match |
+| ⌘= / ⌘− / ⌘0 | Zoom in / zoom out / actual size |
+| ⌘D / ⇧⌘B / ⌘Y / ⌥⌘J | Toggle bookmark / Library / history / downloads |
+| ⇧⌘S / ⌘P | Sleep or wake tab / print |
+| ⌘, | Settings |
+
+In **Settings → Shortcuts**, select an action, then press a key with Command or Control. Orbit checks for conflicts with its other actions and reserved Mac shortcuts. Escape cancels recording. Delete restores the selected action. Restore Defaults resets all custom bindings.
+
+Drag tabs to reorder within the pinned or regular group. Control-click a tab for actions or middle-click to close it. Command-clicked links can open in the background. Mouse Back and Forward buttons and horizontal trackpad swipe events navigate the page.
+
+## Settings, library and privacy
+
+- **Site Settings** shows the current host and connection status. Choose Use Default, Allow or Block for JavaScript, images, sound or cookies. Site changes reload the page. **Settings → Websites** sets regular browsing defaults. Unsolicited pop-ups are blocked. You can also block requested pop-up windows.
+- **Bookmarks** can be imported or exported in Orbit JSON format. Library entries open in another tab. History keeps up to 200 distinct regular addresses. The last 20 closed regular pages are available per open window in memory.
+- **Downloads** open a save dialog suggesting your usual Downloads folder. Keep the tab open through completion. Reopen the Downloads menu to refresh progress or reveal a file in Finder. The list holds up to 30 regular transfers per window.
+- **Private browsing** gives each private page its own in-memory website context. Every tab in a private window is private. Closing or sleeping a private page discards that context. Orbit excludes private tabs from bookmarks, history, session restore, recently closed pages and the transfer list. Tabs remain visible, saved files stay on disk and websites and networks still see traffic.
+- **Session restore** saves regular windows, tab order, pins and selection on ⌘Q or when you close the last window. Only the selected page in each restored window loads. Other tabs wait until selected. Sleeping tabs stay asleep. Closing an individual tab removes it. Closing the last tab closes the window. Use ⌘N to open another. Disable restore in Settings → Tabs to clear the saved session.
+- **Sleep** releases a live Chromium page after confirmation and keeps its title and address. Wake Tab reloads it. Sleep and session restore both discard unsaved changes, page state and back history.
+- **Settings → Data** shows the size of the profile, lets you turn history off or clear it on quit, and provides separate actions for Orbit history, regular cookies and the HTTP cache. Clearing history leaves bookmarks, saved tabs and Chromium site data in place. Clearing cookies can sign you out. Other website storage can remain.
 
 ## Reset Orbit or remove it completely
 
 **Orbit keeps its browser data in `~/Library/com.numtag.orbit/`.** Downloads stay separate. Chromium on macOS normally mirrors profiles under Application Support into a second folder under Caches. Putting the profile directly under your user Library keeps Chromium’s profile and caches together.
 
+For a one-step reset, choose **Settings → Data → Move Profile to Trash and Quit…** and confirm. Orbit closes Chromium before moving the folder. If you prefer to inspect the contents first, use Finder.
+
 1. Choose **Orbit → Quit and Show Data Folder in Finder**. Orbit closes its tabs, shuts down Chromium and selects the folder in Finder. If Orbit is already closed, press **⇧⌘G** in Finder and enter `~/Library/`, then select `com.numtag.orbit`.
-2. Check the folder name and press **⌘⌫** to move that one folder to the Trash. This resets all bookmarks, history, restored tabs, site logins, cookies, website storage and appearance. Keep a copy first if you want to preserve anything.
+2. Check the folder name and press **⌘⌫** to move that one folder to the Trash. This resets all bookmarks, history, restored tabs, site logins, cookies, website storage, appearance, keyboard shortcuts and toolbar layout. Keep a copy first if you want to preserve anything.
 3. Reopen Orbit for a fresh profile. To undo the reset, quit Orbit, move the new folder aside and put the original back from the Trash. To uninstall, also trash any copies of `Orbit.app` and the build files you no longer need.
 
 Ordinary **⌘Q** keeps your data. The Finder command never deletes anything on its own. A file you deliberately saved inside the profile goes with it. Moving files to the Trash is reversible until you empty it and does not erase backups.
@@ -61,7 +98,8 @@ Ordinary **⌘Q** keeps your data. The Finder command never deletes anything on 
 | --- | --- |
 | `State/bookmarks.json` | Regular bookmarks with titles and addresses |
 | `State/history.json` | Up to 200 recent regular addresses and titles. Clear History empties just this list. |
-| `State/session.json` | Regular tabs, titles, selection and sleep state on quit |
+| `State/session.json` | Regular window groups, tabs, titles, pinned state, selection and sleep state on quit |
+| `State/preferences.json` | Search, layout, sidebar width, toolbar order, shortcuts, browsing and data settings |
 | `State/appearance.json` | System, Light or Dark selection |
 | `Chromium/Default/` | Regular Chromium profile. May include cookies, permissions, preferences, site databases, local and session storage, IndexedDB, service workers, network state, history, HTTP cache, code cache and GPU cache. |
 | Other files under `Chromium/` | Engine state such as `Local State`, component data, shared caches, database journals, locks and socket links. The exact filenames vary by CEF version and sites visited. CEF file logging is disabled and its configured log path is `Chromium/debug.log`. |
@@ -70,7 +108,9 @@ The JSON files are plain text and appear as you use the features. Treat the whol
 
 ### Upgrading from a previous build
 
-**This build starts fresh by default.** It never scans old locations on startup. To keep your previous profile, quit all copies of Orbit and run `python3 Scripts/import_legacy.py` in the source folder **before the first normal launch**. Running `./Scripts/verify.sh` first is fine. The importer copies the old Chromium profile and converts the Orbit preference keys. It refuses to overwrite an existing destination or copy a locked profile. Allow space for a second copy. If interrupted, move the incomplete destination aside before retrying.
+Orbit 0.4 reuses an existing `~/Library/com.numtag.orbit/` profile from 0.3. You can copy that folder while Orbit is closed before trying a development build.
+
+Older builds kept data in several locations. Orbit never scans those on startup. To import an older split profile, quit all copies of Orbit and run `python3 Scripts/import_legacy.py` in the source folder **before the first normal launch**. Running `./Scripts/verify.sh` first is fine. The importer copies the old Chromium profile and converts the Orbit preference keys. It refuses to overwrite an existing destination or copy a locked profile. Allow space for a second copy. If interrupted, move the incomplete destination aside before retrying.
 
 Once you have checked your imported data, or if you prefer a clean start, review these previous locations with Orbit closed. The importer leaves them untouched.
 
@@ -89,21 +129,23 @@ Once you have checked your imported data, or if you prefer a clean start, review
 
 ## On an 8 GB MacBook Neo
 
-Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank, sleeping and deferred tabs keep their sidebar rows but have no page host view or CEF browser. Switching tabs reuses existing controls. Regular live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
+Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank, sleeping and deferred tabs have no Chromium browser or page host view. Compact mode only draws tabs that fit. The sidebar and command results reuse native table cells. Suggestions use a local snapshot of the tabs.
+
+Live pages keep Chromium’s process isolation and GPU acceleration. Background pages you have already visited stay live until you close them or explicitly put them to sleep. Memory use depends on the sites you open. Compare Activity Monitor’s memory pressure and Orbit Helper processes before and after sleeping a heavy tab.
 
 ## Checks
 
 ```sh
-Scripts/test.sh --appkit
-# After building on macOS, quit any running Orbit instance first.
+./Scripts/test.sh --appkit
+# After building, quit any running Orbit instance first.
 python3 Scripts/smoke.py
 ```
 
-The tests cover address parsing, search, library persistence, reset, download preservation and legacy import. The `--appkit` option also checks the native glass view, sidebar row updates, button actions and shortcut symbols independently of Chromium. The smoke test launches the app against a temporary loopback HTTP server. It checks JavaScript, navigation, viewport size, tab switching, sidebar row reuse, sleep and wake, bookmarks, private storage isolation and clean shutdown.
+The tests cover URL and command parsing, search, shortcut conflicts, suggestions, profile persistence and cleanup, download preservation and legacy import. The AppKit checks type-check the browser and test native glass and symbols. The smoke test uses real Chromium against a temporary loopback server. It exercises navigation, JavaScript, keyboard commands, multiple windows, deferred tabs, the three layouts, zoom and site controls, sleep and wake, bookmarks, private isolation and shutdown.
 
-The macOS workflow builds with Xcode 27.3. It verifies the signatures, the arm64 architecture of Orbit and CEF, and the minimum macOS version in the app and all five helpers. `.macos-version` sets the deployment target. If the runner has a newer SDK than its operating system, the build can succeed even when the app cannot launch. CI explicitly skips the smoke test and screenshots on hosts below macOS 27.3.
+[Orbit macOS CI](https://github.com/numtag/orbit/actions/workflows/macos.yml) verifies signatures, arm64 architecture for Orbit and CEF, and the macOS 27.3 deployment target for Orbit and all five helpers. `.macos-version` sets the release minimum. If the runner has the new SDK but runs an older OS, CI exercises the same browser sources in a separate disposable test bundle (`com.numtag.orbit.uitests`) and builds and verifies the 27.3 release separately. That runner cannot launch the release itself. The test host requires an isolated test profile.
 
-On supported hosts, CI captures New Tab, a local sample page and a collapsed sidebar in Light and Dark. Download the PNG files from the workflow’s Orbit-screenshots artifact. To reproduce them locally, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots`. Normal builds exclude the capture code.
+CI uploads the **Orbit-screenshots** artifact for 14 days. It contains only light and dark PNGs of real running windows. The reading example is a local text fixture. To capture windows on your Mac, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots/`. Normal builds exclude the capture code.
 
 ## Scope and safety
 

@@ -89,7 +89,7 @@ extension Browser {
                 self.page?.setRule("images", value: 0)
                 self.verify(self.page?.allows("images") == true)
                 self.press("l", code: 37)
-                verify(self.chrome.location.field.stringValue.hasSuffix("/first"))
+                self.verify(self.chrome.location.field.stringValue.hasSuffix("/first"))
                 self.chrome.location.field.stringValue = "http://127.0.0.1:\(port)/second"
                 self.chrome.commands.submit(self.chrome.location.field)
             }
@@ -102,10 +102,10 @@ extension Browser {
                 let first = self.current!
                 self.perform(.pin)
                 self.newTab()
-                verify(first.pinned && self.tabs.first === first)
-                verify(self.current?.host == nil && first.host?.isHidden == true)
+                self.verify(first.pinned && self.tabs.first === first)
+                self.verify(self.current?.host == nil && first.host?.isHidden == true)
                 self.perform(.previous)
-                verify(self.current === first && self.current?.host?.isHidden == false)
+                self.verify(self.current === first && self.current?.host?.isHidden == false)
                 self.suspend(first)
             }
         case 4 where tabs.count == 2 && current?.page == nil && current?.savedTitle == "42":
@@ -127,7 +127,7 @@ extension Browser {
             verify(chrome.location.field.expandedValue.hasSuffix("/first"))
             DispatchQueue.main.async {
                 self.perform(.bookmark)
-                verify(self.library.bookmarks.count == 1)
+                self.verify(self.library.bookmarks.count == 1)
                 self.privateTab()
                 self.navigate("http://127.0.0.1:\(port)/private")
             }
