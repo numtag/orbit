@@ -200,8 +200,6 @@ class PageClient final : public CefClient, public CefDisplayHandler,
     }
     if (count >= 0) findCount_ = count;
     if (active >= 0) findActive_ = active;
-    if (getenv("ORBIT_SMOKE_PORT"))
-      NSLog(@"Find update %d: active %d, count %d, final %d", identifier, active, count, finalUpdate);
     auto matches = page_.matches;
     if (matches && finalUpdate) matches(findActive_, findCount_);
   }

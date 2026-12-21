@@ -15,6 +15,39 @@ extension Browser {
         verify(window.performKeyEquivalent(with: event))
     }
 
+    #if ORBIT_SCREENSHOTS
+    private func checkShortcutRecorder() {
+        func pinRecorder(in view: NSView) -> NSButton? {
+            if view.identifier?.rawValue == "shortcut.pin" { return view as? NSButton }
+            for child in view.subviews {
+                if let button = pinRecorder(in: child) { return button }
+            }
+            return nil
+        }
+
+        app.settings.present("Shortcuts")
+        let settings = app.settings.captureWindow
+        guard let root = settings.contentView, let button = pinRecorder(in: root) else {
+            verify(false)
+            return
+        }
+        button.performClick(nil)
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                   windowNumber: settings.windowNumber, context: nil, characters: "i",
+                                   charactersIgnoringModifiers: "i", isARepeat: false, keyCode: 34)!
+        verify(settings.performKeyEquivalent(with: key))
+        verify(preferences.binding(.pin) == KeyBinding("i"))
+        settings.close()
+        window.makeKeyAndOrderFront(nil)
+        press("i", code: 34)
+        verify(current?.pinned == true)
+        chrome.showSpotlight(seed: "/pin")
+        chrome.commands.submit(chrome.search)
+        verify(current?.pinned == false)
+        print("Verified native shortcut recording, dispatch and slash-command selection")
+    }
+    #endif
+
     private func checkWindows(_ port: UInt16) {
         app.newWindow()
         let second = app.windows.last!
@@ -50,6 +83,9 @@ extension Browser {
         Task {
             await waitForUI { preferences.toolbar?.contains("back") == true }
             checkWindows(port)
+            #if ORBIT_SCREENSHOTS
+            checkShortcutRecorder()
+            #endif
             exerciseLayouts(port)
         }
     }

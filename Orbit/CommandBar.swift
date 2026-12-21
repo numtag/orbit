@@ -39,21 +39,39 @@ final class CommandField: NSTextField {
     }
 }
 
+private final class TabStatusButton: NSButton {
+    weak var browser: Browser?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let browser, let tab = browser.current else { return nil }
+        return browser.tabMenu(tab.id)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        if event.buttonNumber == 2, let browser, let tab = browser.current { browser.close(tab) }
+        else { super.otherMouseDown(with: event) }
+    }
+}
+
 // Both the active tab and the sidebar host this same field and load indicator.
 final class LocationBar: NSView {
     let field = CommandField(large: false)
-    private let state: NSButton
+    private let state = TabStatusButton()
     private let reload: NSButton
-    private let progress = CALayer()
+    private let progress = NSView()
     private var loading = false
     private var lastSymbol = ""
     private var fraction: Double = 0
 
     init(owner: Browser) {
-        state = Design.button("magnifyingglass", "Site Settings", owner, #selector(Browser.buttonAction(_:)), size: 12)
-        state.identifier = .init(Action.site.rawValue)
         reload = Design.button("arrow.clockwise", "Reload", owner, #selector(Browser.refresh), size: 13)
         super.init(frame: .zero)
+        state.browser = owner
+        state.target = owner
+        state.action = #selector(Browser.buttonAction(_:))
+        state.imagePosition = .imageOnly
+        state.bezelStyle = .accessoryBarAction
+        state.showsBorderOnlyWhileMouseInside = true
         let body = NSView()
         let glass = Design.glass(body, radius: 17)
         glass.fill(self)
@@ -74,11 +92,17 @@ final class LocationBar: NSView {
             reload.widthAnchor.constraint(equalToConstant: 28),
             reload.heightAnchor.constraint(equalToConstant: 28)
         ])
-        wantsLayer = true
-        progress.anchorPoint = CGPoint(x: 0, y: 0)
-        progress.cornerRadius = 1
+        // AppKit composites the glass above its host's backing layer. Keep
+        // progress inside the content alongside the field and its controls.
+        body.addSubview(progress)
+        progress.wantsLayer = true
+        progress.layer?.cornerRadius = 1
         progress.isHidden = true
-        layer?.addSublayer(progress)
+        progress.setAccessibilityElement(true)
+        progress.setAccessibilityRole(.progressIndicator)
+        progress.setAccessibilityLabel("Loading page")
+        progress.setAccessibilityMinValue(0)
+        progress.setAccessibilityMaxValue(100)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -89,29 +113,39 @@ final class LocationBar: NSView {
     }
 
     private func positionProgress(animated: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        CATransaction.setAnimationDuration(0.16)
-        progress.position = CGPoint(x: 13, y: 1)
-        progress.bounds = CGRect(x: 0, y: 0, width: max(0, bounds.width - 26) * fraction, height: 2)
-        CATransaction.commit()
+        let rect = NSRect(x: 14, y: 2, width: max(0, bounds.width - 28) * fraction, height: 2)
+        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.16
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                progress.animator().frame = rect
+            }
+        } else if progress.frame != rect {
+            progress.frame = rect
+        }
     }
 
     func updateProgress(_ value: Double) {
-        let animate = value > fraction
-        fraction = min(1, max(0.03, value))
+        guard loading else { return }
+        let next = min(1, max(0.03, value))
+        guard next != fraction else { return }
+        let animate = next > fraction
+        fraction = next
+        progress.setAccessibilityValue(Int((value * 100).rounded()))
         positionProgress(animated: animate)
     }
 
     func show(_ tab: TabSummary, fullURL: Bool, canReload: Bool, progress value: Double) {
         let symbol = tab.isPrivate ? "hand.raised.fill" : tab.pinned ? "pin.fill" :
             tab.url.isEmpty ? "magnifyingglass" : tab.url.hasPrefix("http:") ? "exclamationmark.triangle" : "globe"
-        if symbol != lastSymbol {
+        let action: Action = tab.url.isEmpty ? .location : .site
+        if symbol != lastSymbol || state.identifier?.rawValue != action.rawValue {
             lastSymbol = symbol
+            state.identifier = .init(action.rawValue)
             let label = tab.isPrivate ? "Private" : tab.pinned ? "Pinned" : tab.url.isEmpty ? "Search" : "Website"
             state.image = Design.icon(symbol, label, size: 12)
-            state.toolTip = label + " · Site Settings"
-            state.setAccessibilityLabel(label + ", Site Settings")
+            state.toolTip = label + " · " + action.title
+            state.setAccessibilityLabel(label + ", " + action.title)
             state.contentTintColor = tab.isPrivate ? .systemPurple : .secondaryLabelColor
             field.placeholderString = tab.isPrivate ? "Private Tab" : "New Tab"
         }
@@ -122,11 +156,13 @@ final class LocationBar: NSView {
             if field.stringValue != display { field.stringValue = display }
         }
         field.toolTip = tab.url
-        reload.isEnabled = canReload
+        reload.isHidden = !canReload
         if loading != tab.loading {
             loading = tab.loading
             Design.setSymbol(reload, loading ? "xmark" : "arrow.clockwise", loading ? "Stop" : "Reload")
-            progress.backgroundColor = NSColor.controlAccentColor.cgColor
+            fraction = 0
+            progress.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+            positionProgress(animated: false)
             progress.isHidden = !loading
         }
         if loading { updateProgress(value) }

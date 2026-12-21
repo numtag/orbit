@@ -281,6 +281,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
         let list = Design.stack([], vertical: true, spacing: 8)
         for action in Action.allCases {
             let record = NSButton(title: preferences.binding(action)?.label ?? "Add Shortcut", target: nil, action: nil)
+            record.identifier = NSUserInterfaceItemIdentifier("shortcut." + action.rawValue)
             record.setAccessibilityLabel("Shortcut for " + action.title)
             record.widthAnchor.constraint(equalToConstant: 150).isActive = true
             bind(record) { [weak self] sender in

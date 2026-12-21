@@ -68,7 +68,7 @@ Press **⌘L** to select the full address, or **⌘K** to browse commands in the
 
 In **Settings → Shortcuts**, select an action, then press a key with Command or Control. Orbit checks for conflicts with its other actions and reserved Mac shortcuts. Escape cancels recording. Delete restores the selected action. Restore Defaults resets all custom bindings.
 
-Drag tabs to reorder within the pinned or regular group. Control-click a tab for actions or middle-click to close it. Command-clicked links can open in the background. Mouse Back and Forward buttons and horizontal trackpad swipe events navigate the page.
+Drag tabs to reorder within the pinned or regular group. Control-click a tab for actions or middle-click to close it. In Compact mode the symbol inside the address field does the same for the active tab. Command-clicked links can open in the background. Mouse Back and Forward buttons and horizontal trackpad swipe events navigate the page.
 
 ## Settings, library and privacy
 
