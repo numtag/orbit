@@ -1,0 +1,49 @@
+# Orbit 0.1
+
+A single-window Apple Silicon browser. Swift and AppKit draw the interface, including the new tab and error views. Each live page is a windowed Chromium Embedded Framework (CEF) child view, hosted through an Objective-C++ bridge. The address field uses Liquid Glass on macOS 26 and a native material on macOS 15.
+
+## Build from source on your Mac
+
+**Orbit 0.1 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
+
+[Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
+
+Use an arm64 terminal on macOS 15 or newer with full Xcode 26 or newer selected, its first-launch setup complete, and CMake 3.25+ available. With Homebrew, install CMake using `brew install cmake`. From the checkout run
+
+```sh
+Scripts/test.sh
+Scripts/build.sh
+python3 Scripts/smoke.py
+open build/Release/Orbit.app
+```
+
+The smoke test opens a temporary browser window and closes it automatically. Wait for `ORBIT_SMOKE_OK` and a successful exit before opening the app.
+
+The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally. For Xcode development, open the generated project and choose the Orbit scheme. Regenerate with the script after changing the source list or CEF version.
+
+## Browse
+
+- **⌘L** selects the address field. Enter an HTTP(S) address or search DuckDuckGo. Bare domains default to HTTPS and localhost defaults to HTTP.
+- **⌘T / ⌘W** open and close tabs. Closing the last tab quits. **Control-Tab** and **Control-Shift-Tab** switch tabs. **Control-⌘S** toggles the sidebar.
+- **⌘[ / ⌘]** navigate back and forward. **⌘R** reloads or stops the current load.
+- **⇧⌘S** or the moon button offers to put a tab to sleep. Confirming releases its Chromium view and keeps its title and URL in memory. Select **Wake Tab** to reload it. Unsaved work, in-page state and navigation history are lost when sleeping.
+
+## On an 8 GB MacBook Neo
+
+Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 Scripts/build.sh` to lower peak build pressure. Blank tabs allocate no CEF browser. Live tabs share the default profile and keep normal Chromium process isolation and GPU acceleration. Background tabs stay live until explicitly closed or put to sleep. There is no fixed memory cap. To measure on your machine, compare Activity Monitor memory pressure and the Orbit Helper processes with the same sites active and asleep.
+
+## Checks
+
+```sh
+Scripts/test.sh
+# After building on macOS, quit any running Orbit instance first.
+python3 Scripts/smoke.py
+```
+
+The first check runs standalone Swift address tests. The second launches the app against a temporary loopback HTTP server, checks a JavaScript-computed title, navigates forward to another document and back, switches tabs, waits for CEF to close the sleeping browser, wakes it with fresh history, and requires a clean exit. The macOS workflow runs both. For manual testing, check text entry and editing shortcuts inside a webpage, resize, toggle the sidebar, load a bad domain, retry, and wake a sleeping HTTPS tab.
+
+## Scope and safety
+
+This is an early development build. The app uses CEF's sandbox initialization and ad hoc local signing. It has no automatic security updates, notarization, extension support, session restore, or download manager. Avoid sensitive browsing. Site data persists under `~/Library/Application Support/com.numtag.orbit`. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
+
+For CEF upgrades, select a stable macOS arm64 minimal archive from the [CEF index](https://cef-builds.spotifycdn.com/index.json), verify the published checksum and update both version and SHA-256 in `Scripts/cef.sh`. Rebuild and rerun the smoke test. The bundle includes the CEF license and Chromium credits.

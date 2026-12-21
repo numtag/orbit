@@ -1,0 +1,188 @@
+#import "OrbitEngine.h"
+#include <crt_externs.h>
+#include "include/cef_app.h"
+#include "include/cef_application_mac.h"
+#include "include/cef_client.h"
+#include "include/wrapper/cef_library_loader.h"
+
+@interface OrbitApplication : NSApplication <CefAppProtocol>
+@property(nonatomic, getter=isHandlingSendEvent) BOOL handlingSendEvent;
+@property(nonatomic, copy) void (^requestQuit)(void);
+@end
+
+@implementation OrbitApplication
+- (void)sendEvent:(NSEvent *)event {
+  CefScopedSendingEvent scope;
+  [super sendEvent:event];
+}
+- (void)terminate:(id)sender {
+  // NSApplication's default exit would skip CefShutdown.
+  if (self.requestQuit) self.requestQuit();
+}
+@end
+
+class Runtime final : public CefApp, public CefBrowserProcessHandler {
+ public:
+  explicit Runtime(dispatch_block_t ready) : ready_(ready) {}
+  CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+  void OnContextInitialized() override {
+    dispatch_async(dispatch_get_main_queue(), ready_);
+  }
+ private:
+  dispatch_block_t ready_;
+  IMPLEMENT_REFCOUNTING(Runtime);
+};
+
+int OrbitRun(dispatch_block_t ready, dispatch_block_t requestQuit) {
+  CefScopedLibraryLoader loader;
+  if (!loader.LoadInMain()) return 1;
+  @autoreleasepool {
+    OrbitApplication *app = (OrbitApplication *)[OrbitApplication sharedApplication];
+    if (![app isKindOfClass:OrbitApplication.class]) return 1;
+    app.requestQuit = requestQuit;
+    CefSettings settings;
+    NSString *support = NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *root = [support stringByAppendingPathComponent:@"com.numtag.orbit"];
+    CefString(&settings.root_cache_path) = root.UTF8String;
+    CefString(&settings.cache_path) = [root stringByAppendingPathComponent:@"Default"].UTF8String;
+    CefMainArgs args(*_NSGetArgc(), *_NSGetArgv());
+    if (!CefInitialize(args, settings, new Runtime(ready), nullptr)) return CefGetExitCode();
+    CefRunMessageLoop();
+    app.requestQuit = nil;
+    CefShutdown();
+  }
+  return 0;
+}
+
+void OrbitFinish(void) {
+  dispatch_async(dispatch_get_main_queue(), ^{ CefQuitMessageLoop(); });
+}
+
+@interface OrbitPage ()
+@property(nonatomic, copy) NSString *address;
+@property(nonatomic, copy) NSString *title;
+@property(nonatomic, copy, nullable) NSString *failure;
+@property(nonatomic) BOOL loading;
+@property(nonatomic) BOOL canGoBack;
+@property(nonatomic) BOOL canGoForward;
+- (void)finishedClosing;
+@end
+
+static NSString *Text(const CefString& text) {
+  return [NSString stringWithUTF8String:text.ToString().c_str()] ?: @"";
+}
+
+class PageClient final : public CefClient, public CefDisplayHandler,
+                         public CefLoadHandler, public CefLifeSpanHandler,
+                         public CefRequestHandler, public CefFocusHandler {
+ public:
+  explicit PageClient(OrbitPage *page, NSView *parent) : page_(page), parent_(parent) {}
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+  bool OnSetFocus(CefRefPtr<CefBrowser>, FocusSource source) override {
+    return [parent_ isHiddenOrHasHiddenAncestor] || source == FOCUS_SOURCE_NAVIGATION;
+  }
+  void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                       const CefString& url) override {
+    if (!frame->IsMain()) return;
+    page_.address = Text(url);
+    notify();
+  }
+  void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
+    page_.title = Text(title);
+    notify();
+  }
+  void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading,
+                            bool back, bool forward) override {
+    if (loading) page_.failure = nil;
+    page_.loading = loading;
+    page_.canGoBack = back;
+    page_.canGoForward = forward;
+    notify();
+  }
+  void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                   ErrorCode error, const CefString& message, const CefString& url) override {
+    if (!frame->IsMain() || error == ERR_ABORTED) return;
+    page_.address = Text(url);
+    page_.failure = Text(message);
+    notify();
+  }
+
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
+                     const CefString& url, const CefString&, WindowOpenDisposition,
+                     bool gesture, const CefPopupFeatures&, CefWindowInfo&,
+                     CefRefPtr<CefClient>&, CefBrowserSettings&,
+                     CefRefPtr<CefDictionaryValue>&, bool*) override {
+    return redirect(url, gesture);
+  }
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                        const CefString& url, WindowOpenDisposition, bool gesture) override {
+    return redirect(url, gesture);
+  }
+
+  bool DoClose(CefRefPtr<CefBrowser> browser) override {
+    // CEF's default performClose: would close every tab sharing this NSWindow.
+    // Releasing just this host view triggers WindowDestroyed on macOS.
+    NSView *view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
+    dispatch_async(dispatch_get_main_queue(), ^{ [view removeFromSuperview]; });
+    return true;
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    [page_ finishedClosing];
+    page_ = nil;
+  }
+
+ private:
+  void notify() {
+    dispatch_block_t block = page_.changed;
+    if (block) block();
+  }
+  bool redirect(const CefString& url, bool gesture) {
+    NSString *target = Text(url);
+    auto open = page_.openTab;
+    if (gesture && open && target.length)
+      dispatch_async(dispatch_get_main_queue(), ^{ open(target); });
+    return true;
+  }
+  __weak OrbitPage *page_;
+  __weak NSView *parent_;
+  IMPLEMENT_REFCOUNTING(PageClient);
+};
+
+@implementation OrbitPage {
+  CefRefPtr<CefBrowser> _browser;
+}
+- (BOOL)attach:(NSView *)parent address:(NSString *)address {
+  self.address = address;
+  self.title = @"";
+  CefWindowInfo info;
+  info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(parent),
+                  CefRect(0, 0, (int)parent.bounds.size.width, (int)parent.bounds.size.height));
+  info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  _browser = CefBrowserHost::CreateBrowserSync(info, new PageClient(self, parent),
+      CefString(address.UTF8String), CefBrowserSettings(), nullptr, nullptr);
+  return _browser != nullptr;
+}
+- (void)navigate:(NSString *)address {
+  if (_browser) _browser->GetMainFrame()->LoadURL(CefString(address.UTF8String));
+}
+- (void)back { if (_browser) _browser->GoBack(); }
+- (void)forward { if (_browser) _browser->GoForward(); }
+- (void)reload { if (_browser) _browser->Reload(); }
+- (void)stop { if (_browser) _browser->StopLoad(); }
+- (void)focus { if (_browser) _browser->GetHost()->SetFocus(true); }
+- (void)close { if (_browser) _browser->GetHost()->CloseBrowser(false); }
+- (void)discard { if (_browser) _browser->GetHost()->CloseBrowser(true); }
+- (void)finishedClosing {
+  _browser = nullptr;
+  self.changed = nil;
+  self.openTab = nil;
+  if (self.closed) dispatch_async(dispatch_get_main_queue(), self.closed);
+  self.closed = nil;
+}
+@end

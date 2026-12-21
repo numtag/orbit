@@ -1,0 +1,316 @@
+import AppKit
+
+@MainActor
+private final class Tab {
+    let host = NSView()
+    var page: OrbitPage?
+    var savedURL = ""
+    var savedTitle = ""
+    var puttingToSleep = false
+    var creationFailed = false
+
+    var url: String { page?.address ?? savedURL }
+    var title: String {
+        let name = page?.title ?? savedTitle
+        if !name.isEmpty { return name }
+        return URL(string: url)?.host ?? "New Tab"
+    }
+}
+
+@MainActor
+final class Browser: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1150, height: 740),
+                                  styleMask: [.titled, .resizable, .closable, .miniaturizable],
+                                  backing: .buffered, defer: false)
+    private lazy var chrome = Chrome(owner: self)
+    private var tabs: [Tab] = []
+    private var current: Tab?
+    private var page: OrbitPage? { current?.page }
+    private let smokePort = ProcessInfo.processInfo.environment["ORBIT_SMOKE_PORT"].flatMap { UInt16($0) }
+    private var smokeStage = 0
+
+    func start() {
+        NSApp.setActivationPolicy(.regular)
+        installMenus()
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed
+        window.contentMinSize = NSSize(width: 720, height: 450)
+        window.contentView = chrome
+        window.delegate = self
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        newTab()
+        if let port = smokePort {
+            smokeStage = 1
+            chrome.address.stringValue = "127.0.0.1:\(port)/first"
+            submit()
+        }
+    }
+
+    @objc func newTab() {
+        let tab = Tab()
+        tabs.append(tab)
+        tab.host.fill(chrome.pages)
+        select(tab)
+        focusAddress()
+    }
+
+    private func select(_ tab: Tab) {
+        window.makeFirstResponder(nil)
+        current = tab
+        for item in tabs { item.host.isHidden = item !== tab }
+        tab.page?.focus()
+        update()
+        if let index = tabs.firstIndex(where: { $0 === tab }) {
+            let row = chrome.rows.arrangedSubviews[index]
+            chrome.rows.layoutSubtreeIfNeeded()
+            row.scrollToVisible(row.bounds)
+        }
+    }
+
+    private func navigate(_ address: String) {
+        guard let tab = current, !tab.puttingToSleep else { return }
+        window.makeFirstResponder(nil)
+        if let page = tab.page {
+            page.navigate(address)
+            page.focus()
+            return
+        }
+
+        // New and sleeping tabs do not own a Chromium browser.
+        let engine = OrbitPage()
+        chrome.layoutSubtreeIfNeeded()
+        tab.host.isHidden = false
+        tab.savedURL = address
+        tab.creationFailed = !engine.attach(tab.host, address: address)
+        if !tab.creationFailed {
+            tab.page = engine
+            engine.changed = { [weak self, weak tab] in
+                guard let self, let tab else { return }
+                if tab === self.current { self.updateContent() }
+                self.updateRow(tab)
+                self.checkSmoke()
+            }
+            engine.openTab = { [weak self] target in
+                guard let self, let url = Address.webURL(target) else { return }
+                self.newTab()
+                self.navigate(url.absoluteString)
+            }
+            engine.closed = { [weak self, weak tab] in
+                guard let self, let tab else { return }
+                tab.page = nil
+                if tab.puttingToSleep {
+                    tab.puttingToSleep = false
+                    self.update()
+                } else {
+                    self.remove(tab)
+                }
+            }
+            engine.focus()
+        }
+        update()
+    }
+
+    @objc func focusAddress() {
+        window.makeFirstResponder(chrome.address)
+        chrome.address.selectText(nil)
+    }
+
+    @objc func submit() {
+        guard let url = Address.resolve(chrome.address.stringValue) else {
+            NSSound.beep()
+            focusAddress()
+            return
+        }
+        navigate(url.absoluteString)
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.updateContent() }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        window.makeFirstResponder(nil)
+        page?.focus()
+        return true
+    }
+
+    @objc func primaryAction() {
+        guard let tab = current else { return }
+        if tab.url.isEmpty { focusAddress() }
+        else if let url = Address.webURL(tab.url) { navigate(url.absoluteString) }
+    }
+
+    @objc func back() { page?.back() }
+    @objc func forward() { page?.forward() }
+    @objc func refresh() {
+        if page?.loading == true { page?.stop() }
+        else if page?.failure != nil { primaryAction() }
+        else { page?.reload() }
+    }
+    @objc func toggleSidebar() { chrome.toggle() }
+    @objc func choose(_ sender: NSButton) { select(tabs[sender.tag]) }
+    @objc func nextTab() { shift(1) }
+    @objc func previousTab() { shift(-1) }
+
+    private func shift(_ delta: Int) {
+        guard let index = tabs.firstIndex(where: { $0 === current }) else { return }
+        select(tabs[(index + tabs.count + delta) % tabs.count])
+    }
+
+    @objc func sleepTab() {
+        guard let tab = current, let engine = page, !tab.puttingToSleep,
+              Address.webURL(tab.url) != nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Put this tab to sleep?"
+        alert.informativeText = "Orbit will keep the address and release the page. Unsaved work and back history will be lost."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Put to Sleep")
+        alert.beginSheetModal(for: window) { [weak self, weak tab] response in
+            guard response == .alertSecondButtonReturn, let tab, let self, tab.page === engine else { return }
+            self.suspend(tab)
+        }
+    }
+
+    private func suspend(_ tab: Tab) {
+        tab.savedURL = tab.url
+        tab.savedTitle = tab.title
+        tab.puttingToSleep = true
+        tab.page?.discard()
+    }
+
+    @objc func closeRow(_ sender: NSButton) { close(tabs[sender.tag]) }
+    @objc func closeTab() { if let current { close(current) } }
+
+    private func close(_ tab: Tab) {
+        if tab.puttingToSleep { tab.puttingToSleep = false; return }
+        if let engine = tab.page { engine.close() }
+        else { remove(tab) }
+    }
+
+    private func remove(_ tab: Tab) {
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        tabs.remove(at: index)
+        tab.host.removeFromSuperview()
+        if tabs.isEmpty {
+            current = nil
+            window.orderOut(nil)
+            OrbitFinish()
+        } else if current === tab {
+            select(tabs[min(index, tabs.count - 1)])
+        } else {
+            update()
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        quit()
+        return false
+    }
+
+    @objc func quit() {
+        for tab in tabs { close(tab) }
+    }
+
+    private func update() {
+        updateContent()
+        for row in chrome.rows.arrangedSubviews { row.removeFromSuperview() }
+        for (index, tab) in tabs.enumerated() {
+            let label = NSButton(title: "", target: self, action: #selector(choose(_:)))
+            label.isBordered = false
+            label.alignment = .left
+            label.imagePosition = .imageLeading
+            label.font = .systemFont(ofSize: 13, weight: tab === current ? .semibold : .regular)
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            label.tag = index
+            let x = Design.button("xmark", "Close Tab", #selector(closeRow(_:)))
+            x.target = self
+            x.tag = index
+            x.contentTintColor = .secondaryLabelColor
+            let row = NSStackView(views: [label, x])
+            row.edgeInsets = NSEdgeInsets(top: 4, left: 10, bottom: 4, right: 3)
+            row.alignment = .centerY
+            row.round(11)
+            if tab === current {
+                row.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
+            }
+            chrome.rows.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: chrome.rows.widthAnchor).isActive = true
+            updateRow(tab)
+        }
+        checkSmoke()
+    }
+
+    private func updateRow(_ tab: Tab) {
+        guard let index = tabs.firstIndex(where: { $0 === tab }),
+              chrome.rows.arrangedSubviews.indices.contains(index),
+              let row = chrome.rows.arrangedSubviews[index] as? NSStackView,
+              let label = row.arrangedSubviews.first as? NSButton else { return }
+        label.title = "  " + tab.title
+        label.toolTip = tab.url
+        let symbol: String
+        if let page = tab.page {
+            symbol = page.loading ? "hourglass" : "globe"
+        } else {
+            symbol = tab.url.isEmpty ? "circle.circle" : "moon.zzz"
+        }
+        label.image = Design.icon(symbol, tab.title)
+    }
+
+    private func updateContent() {
+        guard let tab = current else { return }
+        window.title = tab.title + " — Orbit"
+        chrome.back.isEnabled = page?.canGoBack ?? false
+        chrome.forward.isEnabled = page?.canGoForward ?? false
+        chrome.reload.isEnabled = page != nil
+        chrome.sleep.isEnabled = page != nil && Address.webURL(tab.url) != nil
+        chrome.showLocation(tab.url, loading: page?.loading ?? false)
+        let failed = tab.creationFailed || page?.failure != nil
+        tab.host.isHidden = failed || page == nil
+        chrome.message.isHidden = !tab.host.isHidden
+        if failed {
+            chrome.headline.stringValue = "Can’t open page"
+            chrome.detail.stringValue = page?.failure ?? "Chromium could not start this tab."
+            chrome.primary.title = "Try Again"
+        } else if page == nil {
+            let blank = tab.url.isEmpty
+            chrome.headline.stringValue = blank ? "Orbit" : "Tab asleep"
+            chrome.detail.stringValue = blank ? "Press ⌘L to search or enter an address" : tab.title
+            chrome.primary.title = blank ? "Search the Web" : "Wake Tab"
+        }
+    }
+
+    private func checkSmoke() {
+        guard let port = smokePort, smokeStage > 0 else { return }
+        switch smokeStage {
+        case 1 where page?.title == "42" && page?.loading == false:
+            smokeStage = 2
+            DispatchQueue.main.async {
+                self.navigate("http://127.0.0.1:\(port)/second")
+            }
+        case 2 where page?.title == "Second" && page?.canGoBack == true && page?.loading == false:
+            smokeStage = 3
+            DispatchQueue.main.async { self.back() }
+        case 3 where page?.title == "42" && page?.canGoForward == true && page?.loading == false:
+            smokeStage = 4
+            DispatchQueue.main.async {
+                self.newTab()
+                self.previousTab()
+                self.suspend(self.current!)
+            }
+        case 4 where tabs.count == 2 && current?.page == nil && current?.savedTitle == "42":
+            smokeStage = 5
+            DispatchQueue.main.async { self.primaryAction() }
+        case 5 where page?.title == "42" && page?.loading == false && page?.canGoBack == false:
+            smokeStage = 0
+            print("ORBIT_SMOKE_OK")
+            DispatchQueue.main.async { self.quit() }
+        default: break
+        }
+    }
+}

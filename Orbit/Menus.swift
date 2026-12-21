@@ -1,0 +1,50 @@
+import AppKit
+
+extension Browser {
+    func installMenus() {
+        let main = NSMenu()
+        func menu(_ title: String) -> NSMenu {
+            let item = main.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: title)
+            item.submenu = submenu
+            return submenu
+        }
+        func add(_ menu: NSMenu, _ name: String, _ selector: Selector, _ key: String,
+                 _ modifiers: NSEvent.ModifierFlags = .command) {
+            let item = menu.addItem(withTitle: name, action: selector, keyEquivalent: key)
+            item.target = self
+            item.keyEquivalentModifierMask = modifiers
+        }
+        let app = menu("Orbit")
+        app.addItem(withTitle: "About Orbit", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide Orbit", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        add(app, "Quit Orbit", #selector(quit), "q")
+
+        let file = menu("File")
+        add(file, "New Tab", #selector(newTab), "t")
+        add(file, "Close Tab", #selector(closeTab), "w")
+        add(file, "Put Tab to Sleep…", #selector(sleepTab), "s", [.command, .shift])
+
+        let edit = menu("Edit")
+        for (title, action, key) in [
+            ("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("Cut", "cut:", "x"),
+            ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")
+        ] {
+            edit.addItem(withTitle: title, action: NSSelectorFromString(action), keyEquivalent: key)
+        }
+        let view = menu("View")
+        add(view, "Toggle Sidebar", #selector(toggleSidebar), "s", [.command, .control])
+        add(view, "Reload or Stop", #selector(refresh), "r")
+        let go = menu("Go")
+        add(go, "Open Location", #selector(focusAddress), "l")
+        add(go, "Back", #selector(back), "[")
+        add(go, "Forward", #selector(forward), "]")
+        add(go, "Next Tab", #selector(nextTab), "\t", .control)
+        add(go, "Previous Tab", #selector(previousTab), "\t", [.control, .shift])
+        let windows = menu("Window")
+        windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        NSApp.windowsMenu = windows
+        NSApp.mainMenu = main
+    }
+}

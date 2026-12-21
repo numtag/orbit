@@ -1,0 +1,21 @@
+name: Orbit macOS
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check toolchain
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          cmake --version
+      - name: Test addresses and search
+        run: Scripts/test.sh
+      - name: Build and verify signatures
+        run: Scripts/build.sh
+      - name: Exercise native Chromium window
+        run: python3 Scripts/smoke.py
