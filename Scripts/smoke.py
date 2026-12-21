@@ -40,7 +40,8 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(pages[self.path])
 
 
-app = Path(__file__).resolve().parents[1] / "build/Release/Orbit.app"
+build = Path(__file__).resolve().parents[1] / "build"
+app = (build / "UITests" if "--test-host" in sys.argv else build) / "Release/Orbit.app"
 binary = app / "Contents/MacOS/Orbit"
 
 
@@ -81,7 +82,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
     try:
         run_window(server.server_port, "ORBIT_SMOKE_OK")
         if os.environ.get("ORBIT_SCREENSHOTS") == "ON":
-            directory = app.parents[1] / "screenshots"
+            directory = build / "screenshots"
             directory.mkdir(exist_ok=True)
             for mode in ("light", "dark"):
                 run_window(server.server_port, "ORBIT_CAPTURE_OK",

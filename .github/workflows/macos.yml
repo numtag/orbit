@@ -23,16 +23,21 @@ jobs:
         env:
           ORBIT_SCREENSHOTS: ${{ steps.runtime.outputs.can_launch == 'true' && 'ON' || 'OFF' }}
         run: Scripts/build.sh
-      - name: Report build-only verification on older hosts
+      - name: Build isolated UI test host if the runner is older than the app
         if: steps.runtime.outputs.can_launch == 'false'
-        run: echo "::notice::Runner macOS is below $(<.macos-version). Launch tests and screenshots require a newer host."
-      - name: Test Chromium and capture Orbit windows
-        if: steps.runtime.outputs.can_launch == 'true'
+        run: Tests/build_host.sh
+      - name: Exercise Chromium and capture Orbit windows
         env:
           ORBIT_SCREENSHOTS: "ON"
-        run: python3 Scripts/smoke.py
+          NATIVE_HOST: ${{ steps.runtime.outputs.can_launch }}
+        run: |
+          if [[ "$NATIVE_HOST" == true ]]; then
+            python3 Scripts/smoke.py
+          else
+            echo "::notice::Running the same browser sources in an isolated test bundle on $(sw_vers -productVersion)."
+            python3 Scripts/smoke.py --test-host
+          fi
       - name: Upload Orbit window captures
-        if: steps.runtime.outputs.can_launch == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Orbit-screenshots

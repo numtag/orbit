@@ -4,6 +4,9 @@ import AppKit
 var browser: Browser?
 let environment = ProcessInfo.processInfo.environment
 let smokePort = environment["ORBIT_SMOKE_PORT"].flatMap { UInt16($0) }
+#if ORBIT_TEST_HOST
+guard smokePort != nil else { exit(1) }
+#endif
 let root: URL
 if environment["ORBIT_SMOKE_PORT"] != nil {
     // Refuse to run a test against the user's real library or Chromium profile.
