@@ -1,4 +1,4 @@
-# Orbit 0.4.1
+# Orbit 0.4.2
 
 Orbit is a browser for **Apple Silicon Macs running macOS 27.3 or newer**. Its interface is Swift and AppKit. Each live page is a windowed Chromium Embedded Framework (CEF) child view, connected through Objective-C++. AppKit supplies the unified toolbar, sidebar, Liquid Glass, translucent blank surface, typography and SF Symbols.
 
@@ -8,7 +8,7 @@ Orbit is a browser for **Apple Silicon Macs running macOS 27.3 or newer**. Its i
 
 ## Build from source on your Mac
 
-**Orbit 0.4.1 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
+**Orbit 0.4.2 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
 
 [Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
 
@@ -32,9 +32,9 @@ Orbit includes its [Icon Composer project](Resources/Orbit.icon). Xcode compiles
 
 ## Choose a layout
 
-**Compact** is the default. A real `NSToolbar` in the unified style keeps the standard traffic lights, tabs, address and actions on one line. The selected tab becomes the centered address field. Pinned tabs stay first. Tabs use spare space on either side before the overflow menu appears. Narrow tabs use system letter symbols. Click the symbol in the address field for Site Settings on a loaded page. Choose **View → Customize Toolbar…** to rearrange controls or add Back, Forward, Downloads, Share and other actions. Orbit saves the item order inside its profile.
+**Compact** is the default. A real `NSToolbar` in the unified style keeps the standard traffic lights, tabs, address and actions on one line. The tabs form one centered group with pinned tabs first. The selected tab expands into the address field in its place in the group. As tabs accumulate, the address field shrinks and narrow tabs switch to initials. Use **Show All Tabs** to reach tabs that no longer fit. Click the symbol in the address field for Site Settings on a loaded page. Choose **View → Customize Toolbar…** to rearrange controls or add Back, Forward, Downloads, Share and other actions. Orbit saves the item order inside its profile.
 
-**Sidebar** keeps the unified title bar. The address field beneath the traffic lights is the active tab. The list contains the other pinned and regular tabs. Use the glass controls at the bottom for Library (including Downloads) and New Tab. Double-click the free title-bar space above the address to fill the desktop between the menu bar and Dock. Double-click again to restore. General settings are in **Orbit → Settings…**. Drag the divider to resize. Use the sidebar button or **⌃⌘S** to switch between layouts. Each window can switch independently. Settings → Appearance changes the layout across windows.
+**Sidebar** keeps the unified title bar. The address field beneath the traffic lights is the active tab. The other tabs appear in one list, with pin symbols marking pinned tabs at the top. Use the glass controls at the bottom for Library (including Downloads) and New Tab. Double-click the free title-bar space above the address to fill the desktop between the menu bar and Dock. Double-click again to restore. General settings are in **Orbit → Settings…**. Drag the divider to resize. Use the sidebar button or **⌃⌘S** to switch between layouts. Each window can switch independently. Settings → Appearance changes the layout across windows.
 
 **Full Mode** hides the toolbar, sidebar and traffic lights in a regular desktop window. Use **⇧⌘F** to toggle it. Escape dismisses the current search or Find field first, then restores the layout. **⌃⌘F** is the separate macOS full-screen command.
 
@@ -89,13 +89,13 @@ Drag tabs to reorder within the pinned or regular group. Control-click a tab for
 
 ## Safe Storage and notifications
 
-Orbit 0.4.1 tells Chromium to use the macOS Keychain service **Orbit Safe Storage**, account **Orbit**, for encrypted website data. Orbit leaves the shared **Chromium Safe Storage** entry alone. If an older build asks to use that shared item, you can deny the request and quit it. A locally rebuilt app may still trigger a macOS access check for its own Orbit key because ad hoc signatures can change. Check the requesting app and item name.
+Orbit tells Chromium to use the macOS Keychain service **Orbit Safe Storage**, account **Orbit**, for encrypted website data. Orbit leaves the shared **Chromium Safe Storage** entry alone. If an older build asks to use that shared item, you can deny the request and quit it. A locally rebuilt app may still trigger a macOS access check for its own Orbit key because ad hoc signatures can change. Check the requesting app and item name.
 
 To find the key, open **Orbit → Settings → Data → Orbit Safe Storage…** or launch Keychain Access from Spotlight. Select the login keychain and search for `Orbit Safe Storage`. Check that the account is `Orbit`. The entry may appear only after Chromium needs it.
 
 To retire the key, quit Orbit and remove the profile first. Only when you no longer need that profile or any backups, delete the matching **Orbit Safe Storage** entry in Keychain Access. Losing the key can make previously encrypted cookies unreadable. A normal profile reset leaves the key intact so you can restore a backup. **Leave Chromium Safe Storage in place.** Other apps may rely on it.
 
-Web notifications and Chromium's system notification integration are disabled at startup in 0.4.1. No website notification opt-in is needed. Existing macOS notification settings remain under System Settings → Notifications.
+Web notifications and Chromium's system notification integration are disabled at startup. No website notification opt-in is needed. Existing macOS notification settings remain under System Settings → Notifications.
 
 ## Reset Orbit or remove it completely
 
@@ -126,7 +126,9 @@ The JSON files are plain text and appear as you use the features. Treat the whol
 
 ### Upgrading from a previous build
 
-Orbit 0.4.1 reuses the `State/` directory from consolidated 0.3 and 0.4 profiles, including bookmarks, history, saved tabs and preferences. It opens a new `WebData/` store. The old `Chromium/` folder stays untouched because its encrypted content used a different key. Site sign-ins, permissions and local website data start fresh. Back up the whole folder with Orbit closed before upgrading if you need a rollback.
+Upgrading from 0.4.1 keeps your existing library, website storage and Keychain item.
+
+Orbit 0.4.2 reuses the `State/` directory from consolidated 0.3 and 0.4 profiles, including bookmarks, history, saved tabs and preferences. It opens a new `WebData/` store. The old `Chromium/` folder stays untouched because its encrypted content used a different key. Site sign-ins, permissions and local website data start fresh. Back up the whole folder with Orbit closed before upgrading if you need a rollback.
 
 Older builds kept data in several locations. Orbit never scans those on startup. To import an older split profile, quit all copies of Orbit and run `python3 Scripts/import_legacy.py` in the source folder **before the first normal launch**. Running `./Scripts/verify.sh` first is fine. The importer converts Orbit’s preference keys and leaves older website storage in its original location. It refuses to overwrite an existing destination or copy a locked profile. If interrupted, move the incomplete destination aside before retrying.
 

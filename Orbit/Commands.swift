@@ -295,43 +295,52 @@ enum Suggestions {
     }
 }
 
-// Tab order never changes when a window resizes. Fill spare space on either
-// side of the selected address before spending a slot on the overflow menu.
+// The active tab expands in place. Allocate a single strip in model order,
+// then center the whole group as close to the window center as the toolbar allows.
 struct StripPlan {
-    let left: [Int]
-    let right: [Int]
-    let overflow: Bool
+    struct Slot {
+        let index: Int
+        let x: Int
+        let width: Int
+    }
+    let slots: [Slot]
+    let overflowX: Int?
 
-    init(count: Int, selected: Int, pins: Int, leftWidth: Int, rightWidth: Int) {
-        let leading = max(0, leftWidth / 36)
-        let trailing = max(0, rightWidth / 36)
-        let hidden = count - 1 > leading + trailing
-        let rightLimit = max(0, trailing - (hidden ? 1 : 0))
-        let size = min(count - 1, leading + rightLimit)
-        let pinned = min(size, pins - (selected < pins ? 1 : 0))
-        let pinnedLeft = min(leading, pinned)
-        let near = max(0, selected - pins)
-        let regular = size - pinned
-        let start = max(pins, min(selected - max(0, leading - pinnedLeft), count - regular -
-            (selected >= pins ? 1 : 0)))
-        var visible: [Int] = []
-        for index in 0..<min(pins, pinned + 1) where index != selected && visible.count < pinned {
-            visible.append(index)
+    init(count: Int, selected: Int, pins: Int, width: Int, center: Int) {
+        precondition((0..<count).contains(selected) && (0...count).contains(pins))
+        let gap = 4
+        let icon = 32
+        let step = icon + gap
+        let minimum = 208
+        let capacity = max(0, width - minimum) / step
+        let overflow = count - 1 > capacity
+        let visible = min(count, 1 + max(0, capacity - (overflow ? 1 : 0)))
+
+        // Prefer pins, reserving the selected tab even if pins alone fill the strip.
+        let pinCount = min(pins, visible - (selected < pins ? 0 : 1))
+        let regularCount = visible - pinCount
+        let firstPin = selected < pins ? max(0, min(selected - pinCount / 2, pins - pinCount)) : 0
+        let firstRegular = max(pins, min(selected - regularCount / 2, count - regularCount))
+        let indices = Array(firstPin..<(firstPin + pinCount)) + Array(firstRegular..<(firstRegular + regularCount))
+
+        // Shrink the address progressively. Under pressure give it three shares
+        // of the available width, while preserving a usable editor and hit targets.
+        let pinnedButtons = pinCount - (selected < pins ? 1 : 0)
+        let labels = visible - 1 - pinnedButtons
+        let available = width - step * (pinnedButtons + (overflow ? 1 : 0))
+        let preferred = min(480, max(320, width * 52 / 100)) - 18 * (visible - 1)
+        let target = overflow ? minimum : max(minimum, min(preferred, available * 3 / (labels + 3)))
+        let address = min(available - labels * step, target)
+        let labelStep = min(124, (available - address) / max(1, labels))
+        let total = width - available + address + labels * labelStep
+        var x = min(width - total, max(0, center - total / 2))
+        var result: [Slot] = []
+        for index in indices {
+            let size = index == selected ? address : (index < pins ? icon : labelStep - gap)
+            result.append(Slot(index: index, x: x, width: size))
+            x += size + gap
         }
-        var index = start
-        while visible.count < size && index < count {
-            if index != selected { visible.append(index) }
-            index += 1
-        }
-        // Wrap before labels collapse to initials, as long as both sides have space.
-        let spareLeft = max(0, leftWidth - pinnedLeft * 36)
-        let spareRight = max(0, rightWidth - (hidden ? 36 : 0) - (pinned - pinnedLeft) * 36)
-        let ideal = min(regular, max(0, near - (start - pins)))
-        let readable = spareLeft / 76 + spareRight / 76 >= regular
-        let before = readable ? min(spareLeft / 76, max(regular - spareRight / 76, ideal)) : ideal
-        let split = min(leading, max(size - rightLimit, pinnedLeft + before))
-        left = Array(visible.prefix(split))
-        right = Array(visible.dropFirst(split))
-        overflow = hidden
+        slots = result
+        overflowX = overflow ? x : nil
     }
 }

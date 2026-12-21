@@ -163,22 +163,52 @@ let legacy = try JSONDecoder().decode(Site.self, from: Data(#"{"url":"https://ex
 precondition(legacy.pinned == nil && legacy.sleeping)
 print("Verified local suggestion isolation, bookmark merge, window groups, pinning and preference persistence")
 
-for count in 1...28 {
+// The address is an in-order slot, including when the active tab is pinned.
+// Exercise toolbar asymmetry, both ends of the list and exact overflow thresholds.
+for count in 1...32 {
     for selected in 0..<count {
-        for pins in Set([0, 1, count / 2, count]) {
-            for (l, r) in [(0,0), (1,1), (2,5), (8,1), (0,6), (7,0), (4,4), (9,12)] {
-                let plan = StripPlan(count: count, selected: selected, pins: pins,
-                                     leftWidth: l * 36, rightWidth: r * 36)
-                let visible = plan.left + plan.right
-                let overflow = count - 1 > l + r
-                precondition(plan.overflow == overflow)
-                precondition(plan.left.count <= l && plan.right.count <= r)
-                precondition(visible.count == min(count - 1, l + max(0, r - (overflow ? 1 : 0))))
-                precondition(visible == Array(Set(visible)).sorted() && !visible.contains(selected))
-                precondition(visible.allSatisfy { (0..<count).contains($0) })
-                if !overflow { precondition(visible == (0..<count).filter { $0 != selected }) }
+        for pins in Set([0, 1, selected, selected + 1, count / 2, count]) {
+            for width in [260, 279, 280, 316, 407, 504, 720, 808, 1024, 1460] {
+                let center = width / 2 + [0, 90, -95][selected % 3]
+                let plan = StripPlan(count: count, selected: selected, pins: pins, width: width, center: center)
+                let indices = plan.slots.map(\.index)
+                let capacity = (width - 208) / 36
+                let overflow = count - 1 > capacity
+                precondition((plan.overflowX != nil) == overflow)
+                precondition(indices.count == (overflow ? capacity : count))
+                precondition(indices == Set(indices).sorted() && indices.contains(selected))
+                precondition(indices.allSatisfy { (0..<count).contains($0) })
+                if !overflow { precondition(indices == Array(0..<count)) }
+                let start = plan.slots.first!.x
+                var end = start - 4
+                for slot in plan.slots {
+                    precondition(slot.x == end + 4)
+                    precondition(slot.width >= 32)
+                    if slot.index == selected { precondition((208...480).contains(slot.width)) }
+                    else if slot.index < pins { precondition(slot.width == 32) }
+                    end = slot.x + slot.width
+                }
+                if let x = plan.overflowX {
+                    precondition(x == end + 4)
+                    end = x + 32
+                }
+                precondition(start >= 0 && end <= width)
+                let mid = (start + end) / 2
+                precondition(mid == center || (mid > center && start == 0) || (mid < center && end == width))
             }
         }
     }
 }
-print("Verified compact tab spillover, order and capacity in both directions")
+for width in [260, 504, 808, 1200] {
+    var previous = width
+    for count in 1...60 {
+        let plan = StripPlan(count: count, selected: 0, pins: 0, width: width, center: width / 2)
+        let address = plan.slots[0].width
+        precondition(address <= previous)
+        previous = address
+    }
+}
+let many = StripPlan(count: 10_000, selected: 8_000, pins: 2, width: 808, center: 404)
+precondition(many.slots.count < 20 && many.slots.prefix(2).map(\.index) == [0, 1])
+precondition([7999, 8000, 8001].allSatisfy(many.slots.map(\.index).contains))
+print("Verified centered tab groups, in-place selection, adaptive address width and overflow")

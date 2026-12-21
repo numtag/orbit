@@ -112,10 +112,23 @@ extension Browser {
         verify(tabs.count == 2 && current !== originalTab && chrome.sidebar.otherTabCount == 1)
         let added = current!
         let list = chrome.sidebar.view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTableView }.first
-        list?.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        verify(list?.numberOfRows == 1 && chrome.sidebar.id(at: 0) == originalTab?.id)
+        verify(chrome.sidebar.id(at: -1) == nil && chrome.sidebar.id(at: 1) == nil)
+        list?.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         verify(current === originalTab && chrome.sidebar.selectedID == originalTab?.id)
         closeTab(added.id)
-        verify(tabs.count == 1 && chrome.sidebar.otherTabCount == 0)
+        verify(tabs.count == 1 && chrome.sidebar.otherTabCount == 0 && list?.numberOfRows == 0)
+        let first = createTab(privateMode: false, background: true, pinned: true)
+        let second = createTab(privateMode: false, background: true)
+        verify(list?.numberOfRows == 2 && chrome.sidebar.id(at: 0) == first.id && chrome.sidebar.id(at: 1) == second.id)
+        togglePin(second)
+        moveTab(second.id, before: first.id)
+        verify(chrome.sidebar.id(at: 0) == second.id)
+        togglePin(second)
+        verify(chrome.sidebar.id(at: 0) == first.id && chrome.sidebar.id(at: 1) == second.id)
+        closeTab(first.id)
+        closeTab(second.id)
+        verify(list?.numberOfRows == 0 && current === originalTab)
         window.setContentSize(window.contentMinSize)
         let small = window.frame
         func doubleClickHeader() {
@@ -269,6 +282,7 @@ extension Browser {
             guard page?.title == "Field Notes", page?.loading == false, let reading = current else {
                 throw WindowCapture.CaptureError.pageTimeout
             }
+            let singleWidth = chrome.location.frame.width
             // Deferred tabs exercise real tab layout without making external requests.
             for (name, pinned) in [("Bookmarks", true), ("Archive", true), ("Reading List", false), ("Index", false)] {
                 let tab = createTab(privateMode: false, address: address + "#" + name.replacingOccurrences(of: " ", with: "-"),
@@ -278,6 +292,33 @@ extension Browser {
             moveTab(tabs[3].id, before: reading.id)
             updateTabs()
             try await capture.save(window, scene: "compact")
+            let groupWidth = chrome.location.frame.width
+            verify(groupWidth < singleWidth)
+            let strip = chrome.strip
+            let visible = strip.subviews.filter { !$0.isHidden }.sorted { $0.frame.minX < $1.frame.minX }
+            verify(visible.count == tabs.count && visible[3] === chrome.location)
+            let group = visible.reduce(NSRect.null) { $0.union($1.frame) }
+            let center = strip.convert(group, to: nil).midX
+            verify(abs(center - window.frame.width / 2) <= 1)
+            let originalFrame = window.frame
+            window.setContentSize(NSSize(width: window.contentMinSize.width, height: 560))
+            try await capture.save(window, scene: "narrow")
+            verify(chrome.location.frame.width < groupWidth && chrome.location.field.bounds.width > 120)
+            let extra = (0..<20).map { index in
+                let tab = createTab(privateMode: false, address: address + "#extra-\(index)", background: true)
+                tab.savedTitle = String(UnicodeScalar(65 + index)!)
+                return tab
+            }
+            updateTabs()
+            try await capture.save(window, scene: "crowded")
+            verify(extra.allSatisfy { $0.deferred && $0.host == nil })
+            verify(strip.subviews.contains { !$0.isHidden && $0.identifier?.rawValue == "tabs" })
+            verify(chrome.location.frame.width == 208)
+            print("Compact address widths \(singleWidth), \(groupWidth), \(chrome.location.frame.width)")
+            for tab in extra { closeTab(tab.id) }
+            window.setFrame(originalFrame, display: true)
+            await waitForUI { self.chrome.location.frame.width == groupWidth }
+            verify(!strip.subviews.contains { !$0.isHidden && $0.identifier?.rawValue == "tabs" })
             func trafficLights() -> [NSPoint] {
                 [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { type in
                     guard let button = window.standardWindowButton(type), !button.isHidden else { return nil }
