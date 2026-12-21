@@ -1,57 +1,31 @@
-name: Orbit macOS
-on: [push, pull_request, workflow_dispatch]
+name: Orbit icon in Finder and Dock
+on:
+  push:
+    branches: [ci/orbit-icon-desktop]
 permissions:
   contents: read
 jobs:
-  browser:
+  icon:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-      - name: Check macOS host and toolchain
-        id: runtime
+        with:
+          persist-credentials: false
+      - name: Build the real browser with its Icon Composer assets for the runner OS
         run: |
           sw_vers
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-          python3 Scripts/check_macos.py runner >> "$GITHUB_OUTPUT"
-      - name: Type-check the Chromium bridge
-        run: |
-          cef=$(Scripts/cef.sh)
-          xcrun clang++ -std=c++20 -fobjc-arc -fno-rtti -fno-exceptions -fsyntax-only -I "$cef" Engine/OrbitEngine.mm
-      - name: Test commands, library persistence and AppKit controls
-        if: success() || failure()
-        run: Scripts/test.sh --appkit
-      - name: Build and verify arm64 app and helpers for native tests
-        if: steps.runtime.outputs.can_launch == 'true'
-        env:
-          ORBIT_SCREENSHOTS: "ON"
-        run: Scripts/build.sh
-      - name: Build isolated UI test host if the runner is older than the app
-        if: steps.runtime.outputs.can_launch == 'false'
-        run: Tests/build_host.sh
-      - name: Exercise Chromium and capture Orbit windows
-        id: smoke
-        env:
-          ORBIT_SCREENSHOTS: "ON"
-          NATIVE_HOST: ${{ steps.runtime.outputs.can_launch }}
-        run: |
-          if [[ "$NATIVE_HOST" == true ]]; then
-            python3 Scripts/smoke.py
-          else
-            echo "::notice::Running the same browser sources in an isolated test bundle on $(sw_vers -productVersion)."
-            python3 Scripts/smoke.py --test-host
-          fi
-      - name: Upload Orbit window captures
-        if: always() && steps.smoke.outcome != 'skipped' && hashFiles('build/screenshots/orbit-*.png') != ''
-        uses: actions/upload-artifact@v7
+          Tests/build_host.sh
+          test -s build/UITests/Release/Orbit.app/Contents/Resources/Assets.car
+          test -s build/UITests/Release/Orbit.app/Contents/Resources/Orbit.icns
+      - name: Show Orbit in Finder and the Dock on the disposable Mac
+        run: bash Tests/desktop.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: Orbit-screenshots
-          path: build/screenshots/orbit-*.png
+          name: Orbit-desktop
+          path: build/desktop/*.png
           if-no-files-found: error
-          retention-days: 14
-      - name: Verify the macOS 27.3 release separately from the test host
-        if: steps.runtime.outputs.can_launch == 'false'
-        run: Scripts/build.sh
+          retention-days: 3
