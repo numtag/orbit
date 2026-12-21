@@ -21,12 +21,14 @@ defaults write com.apple.finder FXPreferredViewStyle -string icnv
 defaults write -g AppleInterfaceStyleSwitchesAutomatically -bool false
 for style in light dark; do
     if [[ $style == dark ]]; then
-        defaults write -g AppleInterfaceStyle -string Dark
+        osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
         defaults write -g AppleIconAppearanceTheme -string RegularDark
     else
-        defaults delete -g AppleInterfaceStyle 2>/dev/null || true
-        defaults write -g AppleIconAppearanceTheme -string RegularLight
+        osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+        defaults delete -g AppleIconAppearanceTheme 2>/dev/null || true
     fi
+    sleep 2
+    osascript -e 'tell application "System Events" to tell appearance preferences to get dark mode'
     killall Dock Finder || true
     sleep 5
     open "$folder"
@@ -41,10 +43,14 @@ on run argv
             set current view of w to icon view
             set bounds of w to {192, 95, 832, 505}
             set sidebar width of w to 156
-            set opts to icon view options of w
-            set arrangement of opts to not arranged
-            set icon size of opts to 196
-            set text size of opts to 15
+            delay 1
+            tell icon view options of w
+                set arrangement to not arranged
+                set icon size to 192
+                set text size to 15
+            end tell
+            delay 1
+            log (icon size of icon view options of w)
             set position of first item of (target of w) to {235, 160}
         end tell
     end timeout
@@ -52,5 +58,7 @@ end run
 APPLESCRIPT
     sleep 3
     build/icon "$app" "build/desktop/appkit-$style.png"
-    /usr/sbin/screencapture -x -m "build/desktop/desktop-$style.png" || echo 'Display capture unavailable'
+    /usr/sbin/screencapture -x -m "build/desktop/desktop-$style.png"
+    /usr/sbin/screencapture -x -R152,650,720,118 "build/desktop/dock-$style.png"
+    /usr/sbin/screencapture -x -R182,85,660,430 "build/desktop/finder-$style.png"
 done
