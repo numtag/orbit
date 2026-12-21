@@ -67,6 +67,15 @@ enum Design {
         button.setAccessibilityLabel(title)
     }
 
+    // Accessory bar buttons dim their image outside a toolbar until hover.
+    // The enclosing glass already supplies the bezel for these controls.
+    static func styleGlassButton(_ button: NSButton) {
+        button.showsBorderOnlyWhileMouseInside = false
+        button.bezelStyle = .push
+        button.isBordered = false
+        button.contentTintColor = .labelColor
+    }
+
     static func rowButton(_ action: Action, owner: Browser, size: CGFloat = 15) -> NSButton {
         let item = button(action.symbol, action.title, owner, #selector(Browser.buttonAction(_:)), size: size)
         item.identifier = NSUserInterfaceItemIdentifier(action.rawValue)

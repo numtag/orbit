@@ -286,7 +286,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
         slot.place(in: view)
         let actions = Design.stack([Action.library, .new].map {
             let button = Design.rowButton($0, owner: owner, size: 16)
-            button.contentTintColor = .labelColor
+            Design.styleGlassButton(button)
             if $0 == .library {
                 button.toolTip = "Library and Downloads"
                 button.setAccessibilityLabel("Library and Downloads")

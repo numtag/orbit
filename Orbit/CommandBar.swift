@@ -72,15 +72,14 @@ final class LocationBar: NSView {
         state.target = owner
         state.action = #selector(Browser.buttonAction(_:))
         state.imagePosition = .imageOnly
-        state.bezelStyle = .accessoryBarAction
-        state.showsBorderOnlyWhileMouseInside = true
+        Design.styleGlassButton(state)
         let body = NSView()
         let glass = Design.glass(body, radius: 17)
         glass.fill(self)
         state.place(in: body)
         field.place(in: body)
         reload.place(in: body)
-        reload.contentTintColor = .labelColor
+        Design.styleGlassButton(reload)
         reload.wantsLayer = true
         field.isAddress = true
         NSLayoutConstraint.activate([
@@ -184,8 +183,10 @@ final class LocationBar: NSView {
                     context.duration = 0.26
                     progress.animator().alphaValue = 0
                 } completionHandler: { [weak self] in
-                    guard let self, self.progressGeneration == generation else { return }
-                    self.progress.isHidden = true
+                    Task { @MainActor [weak self] in
+                        guard let self, self.progressGeneration == generation else { return }
+                        self.progress.isHidden = true
+                    }
                 }
             } else {
                 fraction = 0
