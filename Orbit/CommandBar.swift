@@ -193,7 +193,7 @@ final class LocationBar: NSView {
             if finish {
                 reloadIcon.addSymbolEffect(
                     .rotate.clockwise.byLayer,
-                    options: .nonRepeating.speed(2)
+                    options: .nonRepeating.speed(1.5)
                 )
                 fraction = 1
                 positionProgress(animated: true)
