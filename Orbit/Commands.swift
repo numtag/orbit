@@ -1,4 +1,36 @@
 import Foundation
+enum OrbitIcons {
+
+    // Layout
+    static let toSidebar = "sidebar.left"
+    static let toCompact = "menubar.rectangle"
+
+    // Navigation
+    static let back = "chevron.left"
+    static let forward = "chevron.right"
+    static let reload = "arrow.clockwise"
+    static let stop = "xmark"
+
+    // Tabs
+    static let newTab = "plus"
+    static let closeTab = "xmark"
+    static let pinned = "pin.fill"
+    static let allTabs = "square.on.square"
+
+    // Address bar
+    static let search = "magnifyingglass"
+    static let website = "globe"
+    static let insecure = "exclamationmark.triangle"
+    static let privateMode = "hand.raised.fill"
+
+    // Utilities
+    static let library = "books.vertical"
+    static let downloads = "arrow.down.circle"
+    static let settings = "gearshape"
+    static let siteSettings = "slider.horizontal.3"
+    static let bookmark = "bookmark"
+    static let share = "square.and.arrow.up"
+}
 
 enum Provider: String, CaseIterable, Codable {
     case duck = "DuckDuckGo", google = "Google", brave = "Brave Search", bing = "Bing"
@@ -91,35 +123,35 @@ enum Action: String, CaseIterable {
 
     var symbol: String {
         switch self {
-        case .new: "plus"
+        case .new: OrbitIcons.newTab
         case .privateTab: "hand.raised"
         case .reopen: "arrow.uturn.backward"
         case .pin: "pin"
         case .sleep: "moon"
         case .duplicate: "plus.square.on.square"
-        case .close: "xmark"
-        case .tabs: "square.on.square"
+        case .close: OrbitIcons.closeTab
+        case .tabs: OrbitIcons.allTabs
         case .next: "chevron.right.square"
         case .previous: "chevron.left.square"
         case .location: "magnifyingglass"
         case .commands: "command"
-        case .back: "chevron.left"
-        case .forward: "chevron.right"
-        case .reload: "arrow.clockwise"
+        case .back: OrbitIcons.back
+        case .forward: OrbitIcons.forward
+        case .reload: OrbitIcons.reload
         case .find: "text.magnifyingglass"
         case .mute: "speaker.slash"
-        case .site: "slider.horizontal.3"
-        case .share: "square.and.arrow.up"
+        case .site: OrbitIcons.siteSettings
+        case .share: OrbitIcons.share
         case .print: "printer"
-        case .bookmark: "bookmark"
-        case .library: "books.vertical"
+        case .bookmark: OrbitIcons.bookmark
+        case .library: OrbitIcons.library
         case .bookmarks: "book"
         case .history: "clock"
-        case .downloads: "arrow.down.circle"
-        case .sidebar: "sidebar.left"
-        case .compact: "rectangle.topthird.inset.filled"
+        case .downloads: OrbitIcons.downloads
+        case .sidebar: OrbitIcons.toSidebar
+        case .compact: OrbitIcons.toCompact
         case .full: "rectangle.inset.filled"
-        case .settings: "gearshape"
+        case .settings: OrbitIcons.settings
         case .help: "questionmark.circle"
         }
     }
@@ -238,12 +270,12 @@ struct TabSummary: Equatable {
     let loading: Bool
     let muted: Bool
     var symbol: String {
-        if isPrivate { return "hand.raised.fill" }
+        if isPrivate { return OrbitIcons.privateMode }
         if muted { return "speaker.slash.fill" }
         if sleeping { return "moon.zzz" }
-        if pinned { return "pin.fill" }
+        if pinned { return OrbitIcons.pinned }
         if loading { return "hourglass" }
-        return url.isEmpty ? "plus.square" : "globe"
+        return url.isEmpty ? "plus.square" : OrbitIcons.website
     }
 
     // A system letter symbol distinguishes narrow tabs without requesting favicons.

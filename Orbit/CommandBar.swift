@@ -1,5 +1,12 @@
 import AppKit
 import QuartzCore
+import Symbols
+
+private final class ReloadSymbolView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}
 
 final class CommandField: NSTextField {
     var expandedValue = ""
@@ -58,6 +65,7 @@ final class LocationBar: NSView {
     let field = CommandField(large: false)
     private let state = TabStatusButton()
     private let reload: NSButton
+    private let reloadIcon = ReloadSymbolView(frame: .zero)
     private let progress = NSView()
     private var loading = false
     private var lastSymbol = ""
@@ -66,7 +74,7 @@ final class LocationBar: NSView {
     private var progressGeneration = 0
 
     init(owner: Browser) {
-        reload = Design.button("arrow.clockwise", "Reload", owner, #selector(Browser.refresh), size: 13)
+        reload = Design.button(OrbitIcons.reload, "Reload", owner, #selector(Browser.refresh), size: 13)
         super.init(frame: .zero)
         state.browser = owner
         state.target = owner
@@ -80,7 +88,11 @@ final class LocationBar: NSView {
         field.place(in: body)
         reload.place(in: body)
         Design.styleGlassButton(reload)
-        reload.wantsLayer = true
+        reloadIcon.image = reload.image
+        reload.image = nil
+        reloadIcon.contentTintColor = .labelColor
+        reloadIcon.setAccessibilityElement(false)
+        reloadIcon.fill(reload, inset: 4)
         field.isAddress = true
         NSLayoutConstraint.activate([
             state.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 5),
@@ -139,8 +151,8 @@ final class LocationBar: NSView {
     }
 
     func show(_ tab: TabSummary, fullURL: Bool, canReload: Bool, progress value: Double) {
-        let symbol = tab.isPrivate ? "hand.raised.fill" : tab.pinned ? "pin.fill" :
-            tab.url.isEmpty ? "magnifyingglass" : tab.url.hasPrefix("http:") ? "exclamationmark.triangle" : "globe"
+        let symbol = tab.isPrivate ? OrbitIcons.privateMode : tab.pinned ? OrbitIcons.pinned :
+        tab.url.isEmpty ? OrbitIcons.search : tab.url.hasPrefix("http:") ? OrbitIcons.insecure : OrbitIcons.website
         let action: Action = tab.url.isEmpty ? .location : .site
         if symbol != lastSymbol || state.identifier?.rawValue != action.rawValue {
             lastSymbol = symbol
@@ -168,15 +180,21 @@ final class LocationBar: NSView {
             progressGeneration += 1
             let generation = progressGeneration
             loading = tab.loading
-            reload.layer?.removeAnimation(forKey: "reload")
-            Design.setSymbol(reload, loading ? "xmark" : "arrow.clockwise", loading ? "Stop" : "Reload")
+            reloadIcon.removeAllSymbolEffects(animated: false)
+
+            let label = loading ? "Stop" : "Reload"
+            let symbol = loading ? OrbitIcons.stop : OrbitIcons.reload
+
+            reloadIcon.image = Design.icon(symbol, label, size: 14)
+
+            reload.toolTip = label
+            reload.setAccessibilityLabel(label)
+
             if finish {
-                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-                turn.fromValue = Double.pi * 1.2
-                turn.toValue = 0
-                turn.duration = 0.32
-                turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                reload.layer?.add(turn, forKey: "reload")
+                reloadIcon.addSymbolEffect(
+                    .rotate.clockwise.byLayer,
+                    options: .nonRepeating.speed(2)
+                )
                 fraction = 1
                 positionProgress(animated: true)
                 NSAnimationContext.runAnimationGroup { context in

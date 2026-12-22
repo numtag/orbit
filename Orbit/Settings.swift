@@ -51,8 +51,8 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
     #endif
     private let toolbar = NSToolbar(identifier: "Orbit.Settings")
     private let sections = [
-        ("General", "gearshape"), ("Appearance", "circle.lefthalf.filled"),
-        ("Tabs", "square.on.square"), ("Websites", "globe"), ("Pages", "textformat.size"),
+        ("General", OrbitIcons.settings), ("Appearance", "circle.lefthalf.filled"),
+        ("Tabs", OrbitIcons.allTabs), ("Websites", OrbitIcons.website), ("Pages", "textformat.size"),
         ("Shortcuts", "keyboard"), ("Data", "internaldrive")
     ]
     private var library: Library { app.library }

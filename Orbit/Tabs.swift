@@ -196,7 +196,7 @@ private final class SidebarCell: NSTableCellView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         close.title = ""
-        close.image = Design.icon("xmark", "Close Tab", size: 10)
+        close.image = Design.icon(OrbitIcons.closeTab, "Close Tab", size: 10)
         close.imagePosition = .imageOnly
         close.bezelStyle = .accessoryBarAction
         close.showsBorderOnlyWhileMouseInside = true
@@ -228,7 +228,7 @@ private final class SidebarCell: NSTableCellView {
         id = tab.id
         browser = owner
         let description = (tab.pinned ? "Pinned, " : "") + tab.title
-        icon.image = Design.icon(tab.pinned ? "pin.fill" : tab.symbol, description)
+        icon.image = Design.icon(tab.pinned ? OrbitIcons.pinned : tab.symbol, description)
         setAccessibilityLabel(description)
         icon.contentTintColor = tab.isPrivate ? .systemPurple : .secondaryLabelColor
         title.stringValue = tab.title

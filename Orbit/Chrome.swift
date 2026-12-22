@@ -151,8 +151,8 @@ final class Chrome: NSObject {
             pages.topAnchor.constraint(equalTo: findBar.bottomAnchor),
             pages.bottomAnchor.constraint(equalTo: stage.bottomAnchor)
         ])
-        let previous = Design.button("chevron.up", "Find Previous", owner, #selector(Browser.findPrevious))
-        let next = Design.button("chevron.down", "Find Next", owner, #selector(Browser.findNext))
+        let previous = Design.button(OrbitIcons.back, "Find Previous", owner, #selector(Browser.findPrevious))
+        let next = Design.button(OrbitIcons.forward, "Find Next", owner, #selector(Browser.findNext))
         let done = NSButton(title: "Done", target: self, action: #selector(hideFind))
         find.placeholderString = "Find on page"
         find.target = owner
@@ -167,7 +167,7 @@ final class Chrome: NSObject {
         ])
 
         let icon = NSImageView()
-        icon.image = Design.icon("magnifyingglass", "Search", size: 17)
+        icon.image = Design.icon(OrbitIcons.search, "Search", size: 17)
         icon.contentTintColor = .secondaryLabelColor
         let help = NSButton(title: "/", target: self, action: #selector(listCommands))
         help.bezelStyle = .accessoryBarAction
@@ -480,10 +480,20 @@ extension Chrome: NSToolbarDelegate {
             return item
         }
         guard let action = Action(rawValue: identifier.rawValue) else { return nil }
-        item.label = action.title
-        item.paletteLabel = action.title
-        item.image = Design.icon(action.symbol, action.title, size: 16)
-        item.toolTip = action.title
+        let isSidebar = toolbar === sideToolbar
+
+        let symbol = action == .sidebar && isSidebar
+            ? OrbitIcons.toCompact
+            : action.symbol
+
+        let title = action == .sidebar
+            ? (isSidebar ? "Switch to Compact" : "Switch to Sidebar")
+            : action.title
+
+        item.label = title
+        item.paletteLabel = title
+        item.image = Design.icon(symbol, title, size: 16)
+        item.toolTip = title
         item.target = owner
         item.action = #selector(Browser.toolbarAction(_:))
         return item

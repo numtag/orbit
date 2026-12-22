@@ -21,7 +21,7 @@ extension NSView {
 enum Design {
     static func icon(_ name: String, _ label: String, size: CGFloat = 14) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: label)?
-            .withSymbolConfiguration(.init(pointSize: size, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: size, weight: .light))
     }
 
     static func button(_ symbol: String, _ label: String, _ owner: AnyObject, _ action: Selector,
