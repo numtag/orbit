@@ -1,8 +1,10 @@
-# Orbit 0.4.2
+# Orbit
 
-Orbit is a browser for **Apple Silicon Macs running macOS 27.3 or newer**. Its interface is Swift and AppKit. Each live page is a windowed Chromium Embedded Framework (CEF) child view, connected through Objective-C++. AppKit supplies the unified toolbar, sidebar, Liquid Glass, translucent blank surface, typography and SF Symbols.
+A Chromium browser for **Apple Silicon Macs running macOS 27.3 or newer**. Orbit uses Swift and AppKit for the Liquid Glass toolbar, sidebar and Command Bar. The Chromium Embedded Framework (CEF) renders web pages.
 
-[Build from source](#build-from-source-on-your-mac) · [Use the Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely) · [Upgrade](#upgrading-from-a-previous-build)
+[Build from source](#build-from-source-on-your-mac) · [Open in Xcode](#open-in-xcode) · [Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely)
+
+**Version 0.4.2** · Use `main` for the latest changes, including the centralized SF Symbols and reload animation. [Archived versions and screenshot workflows](https://github.com/numtag/orbit/tags) preserve earlier snapshots.
 
 **Before upgrading from 0.4** read [Safe Storage and notifications](#safe-storage-and-notifications). Your Orbit library carries over, but websites start with fresh storage and may require signing in again.
 
@@ -24,7 +26,19 @@ The smoke test opens a temporary browser window and closes it automatically. Aft
 open build/Release/Orbit.app
 ```
 
-The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally. For Xcode development, open the generated project and choose the Orbit scheme. Regenerate with the script after changing the source list or CEF version.
+The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally.
+
+### Open in Xcode
+
+After building, run this from the project folder
+
+```sh
+open build/Orbit.xcodeproj
+```
+
+Select the **Orbit** scheme and **My Mac**, then press **⌘R**. A normal launch uses your regular Orbit profile. Quit any other running copy first.
+
+Edit the Swift files in [Orbit](Orbit/). Symbol names live in [Commands.swift](Orbit/Commands.swift) and the reload animation lives in [CommandBar.swift](Orbit/CommandBar.swift). After changing the source list or CEF version, regenerate the project with `JOBS=1 ./Scripts/build.sh` and reopen it.
 
 ### Application icon
 
