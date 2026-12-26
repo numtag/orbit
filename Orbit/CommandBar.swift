@@ -74,7 +74,7 @@ final class LocationBar: NSView {
     private var progressGeneration = 0
 
     init(owner: Browser) {
-        reload = Design.button(OrbitIcons.reload, "Reload", owner, #selector(Browser.refresh), size: 13)
+        reload = Design.button(OrbitIcons.reload, "Reload", owner, #selector(Browser.refresh))
         super.init(frame: .zero)
         state.browser = owner
         state.target = owner
@@ -82,7 +82,7 @@ final class LocationBar: NSView {
         state.imagePosition = .imageOnly
         Design.styleGlassButton(state)
         let body = NSView()
-        let glass = Design.glass(body, radius: 17)
+        let glass = Design.glass(body, radius: Design.Metrics.addressHeight / 2)
         glass.fill(self)
         state.place(in: body)
         field.place(in: body)
@@ -96,16 +96,16 @@ final class LocationBar: NSView {
         field.isAddress = true
         NSLayoutConstraint.activate([
             state.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 5),
-            state.widthAnchor.constraint(equalToConstant: 28),
-            state.heightAnchor.constraint(equalToConstant: 28),
+            state.widthAnchor.constraint(equalToConstant: Design.Metrics.addressButton),
+            state.heightAnchor.constraint(equalToConstant: Design.Metrics.addressButton),
             state.centerYAnchor.constraint(equalTo: body.centerYAnchor),
             field.leadingAnchor.constraint(equalTo: state.trailingAnchor, constant: 2),
             field.trailingAnchor.constraint(equalTo: reload.leadingAnchor, constant: -2),
             field.centerYAnchor.constraint(equalTo: body.centerYAnchor),
             reload.trailingAnchor.constraint(equalTo: body.trailingAnchor, constant: -4),
             reload.centerYAnchor.constraint(equalTo: body.centerYAnchor),
-            reload.widthAnchor.constraint(equalToConstant: 28),
-            reload.heightAnchor.constraint(equalToConstant: 28)
+            reload.widthAnchor.constraint(equalToConstant: Design.Metrics.addressButton),
+            reload.heightAnchor.constraint(equalToConstant: Design.Metrics.addressButton)
         ])
         // AppKit composites the glass above its host's backing layer. Keep
         // progress inside the content alongside the field and its controls.
@@ -129,9 +129,9 @@ final class LocationBar: NSView {
 
     private func positionProgress(animated: Bool) {
         let rect = NSRect(x: 14, y: 2, width: max(0, bounds.width - 28) * fraction, height: 2)
-        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if animated && Design.allowsMotion {
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.16
+                context.duration = Design.Motion.progressDuration
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 progress.animator().frame = rect
             }
@@ -176,29 +176,30 @@ final class LocationBar: NSView {
         displayedTab = tab.id
         if loading != tab.loading || changedTab {
             let finish = loading && !tab.loading && !changedTab && canReload &&
-                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                Design.allowsMotion
             progressGeneration += 1
             let generation = progressGeneration
             loading = tab.loading
+            // A new load or a tab switch can interrupt the previous completion fade.
+            progress.layer?.removeAllAnimations()
             reloadIcon.removeAllSymbolEffects(animated: false)
 
             let label = loading ? "Stop" : "Reload"
             let symbol = loading ? OrbitIcons.stop : OrbitIcons.reload
-
-            reloadIcon.image = Design.icon(symbol, label, size: 14)
-
+            reloadIcon.image = Design.icon(symbol, label)
             reload.toolTip = label
             reload.setAccessibilityLabel(label)
 
             if finish {
                 reloadIcon.addSymbolEffect(
                     .rotate.clockwise.byLayer,
-                    options: .nonRepeating.speed(2.5)
+                    options: .nonRepeating.speed(Design.Motion.reloadSpeed)
                 )
                 fraction = 1
+                progress.setAccessibilityValue(100)
                 positionProgress(animated: true)
                 NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.26
+                    context.duration = Design.Motion.completionFade
                     progress.animator().alphaValue = 0
                 } completionHandler: { [weak self] in
                     Task { @MainActor [weak self] in
@@ -290,7 +291,7 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
         results.headerView = nil
         results.backgroundColor = .clear
         results.style = .plain
-        results.rowHeight = 34
+        results.rowHeight = Design.Metrics.resultHeight
         results.intercellSpacing = .zero
         results.delegate = self
         results.dataSource = self
@@ -381,10 +382,10 @@ final class CommandController: NSObject, NSTextFieldDelegate, NSTableViewDelegat
         let bar = window.convertToScreen(field.convert(field.bounds, to: nil))
         let frame = window.screen?.visibleFrame ?? window.frame
         let width = min(frame.width - 16, max(380, bar.width + 68))
-        let available = max(34, min(bar.minY - frame.minY - 30, bar.minY - window.frame.minY - 32))
-        let height = min(available, 14 + 34 * CGFloat(min(7, choices.count)))
+        let available = max(results.rowHeight, min(bar.minY - frame.minY - 30, bar.minY - window.frame.minY - 32))
+        let height = min(available, 14 + results.rowHeight * CGFloat(min(Suggestions.limit, choices.count)))
         let x = min(max(frame.minX + 8, bar.midX - width / 2), frame.maxX - width - 8)
-        let y = max(frame.minY + 4, bar.minY - height - (field.isAddress ? 17 : 24))
+        let y = max(frame.minY + 4, bar.minY - height - (field.isAddress ? Design.Metrics.addressHeight / 2 : 24))
         popup.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
         results.tableColumns.first?.width = width - 14
         if popup.parent == nil { window.addChildWindow(popup, ordered: .above) }

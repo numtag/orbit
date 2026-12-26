@@ -19,9 +19,28 @@ extension NSView {
 
 @MainActor
 enum Design {
+    // Change native symbols in OrbitIcons. Their weight and motion live here.
+    static let symbolWeight: NSFont.Weight = .light
+
+    enum Motion {
+        static let reloadSpeed = 2.5
+        static let progressDuration = 0.16
+        static let completionFade = 0.26
+    }
+
+    enum Metrics {
+        static let glassHeight: CGFloat = 36
+        static let addressHeight: CGFloat = 34
+        static let addressButton: CGFloat = 28
+        static let searchHeight: CGFloat = 50
+        static let resultHeight: CGFloat = 34
+    }
+
+    static var allowsMotion: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     static func icon(_ name: String, _ label: String, size: CGFloat = 14) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: label)?
-            .withSymbolConfiguration(.init(pointSize: size, weight: .light))
+            .withSymbolConfiguration(.init(pointSize: size, weight: symbolWeight))
     }
 
     static func button(_ symbol: String, _ label: String, _ owner: AnyObject, _ action: Selector,
@@ -36,7 +55,7 @@ enum Design {
         return button
     }
 
-    static func glass(_ content: NSView, radius: CGFloat) -> NSGlassEffectView {
+    static func glass(_ content: NSView, radius: CGFloat = Metrics.glassHeight / 2) -> NSGlassEffectView {
         let view = NSGlassEffectView()
         view.cornerRadius = radius
         view.contentView = content

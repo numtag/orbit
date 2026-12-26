@@ -92,18 +92,18 @@ final class TabStrip: NSView {
         self.owner = owner
         self.location = location
         overflow = Design.rowButton(.tabs, owner: owner)
-        super.init(frame: NSRect(x: 0, y: 0, width: 760, height: 36))
+        super.init(frame: NSRect(x: 0, y: 0, width: 760, height: Design.Metrics.glassHeight))
         overflow.isHidden = true
         addSubview(overflow)
         addSubview(location)
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
-        heightAnchor.constraint(equalToConstant: 36).isActive = true
+        heightAnchor.constraint(equalToConstant: Design.Metrics.glassHeight).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    override var intrinsicContentSize: NSSize { NSSize(width: preferredWidth, height: 36) }
+    override var intrinsicContentSize: NSSize { NSSize(width: preferredWidth, height: Design.Metrics.glassHeight) }
 
     func show(_ tabs: [TabSummary], active: UUID?) {
         guard self.active != active || self.tabs != tabs else { return }
@@ -139,7 +139,8 @@ final class TabStrip: NSView {
             let x = CGFloat(slot.x)
             let width = CGFloat(slot.width)
             if slot.index == selected {
-                let frame = NSRect(x: x, y: bounds.midY - 17, width: width, height: 34)
+                let height = Design.Metrics.addressHeight
+                let frame = NSRect(x: x, y: bounds.midY - height / 2, width: width, height: height)
                 if location.frame != frame { location.frame = frame }
                 continue
             }
@@ -286,14 +287,14 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
             return button
         }, spacing: 8)
         let group = NSView()
-        let footer = Design.glass(group, radius: 18)
+        let footer = Design.glass(group)
         footer.place(in: view)
         actions.place(in: group)
         NSLayoutConstraint.activate([
             actions.centerXAnchor.constraint(equalTo: group.centerXAnchor),
             actions.centerYAnchor.constraint(equalTo: group.centerYAnchor),
             footer.widthAnchor.constraint(equalToConstant: 90),
-            footer.heightAnchor.constraint(equalToConstant: 36)
+            footer.heightAnchor.constraint(equalToConstant: Design.Metrics.glassHeight)
         ])
 
         let scroll = NSScrollView()
@@ -323,7 +324,7 @@ final class Sidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSourc
             slot.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             slot.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
             slot.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 9),
-            slot.heightAnchor.constraint(equalToConstant: 34),
+            slot.heightAnchor.constraint(equalToConstant: Design.Metrics.addressHeight),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
             scroll.topAnchor.constraint(equalTo: slot.bottomAnchor, constant: 10),

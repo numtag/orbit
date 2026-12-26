@@ -175,7 +175,7 @@ final class Chrome: NSObject {
         help.setAccessibilityLabel("Browse Commands")
         let entry = Design.stack([icon, search, help], spacing: 12)
         entry.place(in: searchBody)
-        let glass = Design.glass(searchBody, radius: 25)
+        let glass = Design.glass(searchBody, radius: Design.Metrics.searchHeight / 2)
         glass.fill(searchBox)
         message.orientation = .vertical
         message.alignment = .centerX
@@ -192,13 +192,13 @@ final class Chrome: NSObject {
         message.setCustomSpacing(22, after: headline)
         let width = searchBox.widthAnchor.constraint(equalToConstant: 494)
         width.priority = .defaultHigh
-        searchHeight = searchBox.heightAnchor.constraint(equalToConstant: 50)
+        searchHeight = searchBox.heightAnchor.constraint(equalToConstant: Design.Metrics.searchHeight)
         messageCenter = message.centerYAnchor.constraint(equalTo: pages.centerYAnchor, constant: -42)
         inlineResults.place(in: searchBody)
         NSLayoutConstraint.activate([
             message.centerXAnchor.constraint(equalTo: pages.centerXAnchor),
             messageCenter, searchHeight,
-            inlineResults.topAnchor.constraint(equalTo: searchBody.topAnchor, constant: 50),
+            inlineResults.topAnchor.constraint(equalTo: searchBody.topAnchor, constant: Design.Metrics.searchHeight),
             inlineResults.leadingAnchor.constraint(equalTo: searchBody.leadingAnchor, constant: 9),
             inlineResults.trailingAnchor.constraint(equalTo: searchBody.trailingAnchor, constant: -9),
             inlineResults.bottomAnchor.constraint(equalTo: searchBody.bottomAnchor),
@@ -207,7 +207,7 @@ final class Chrome: NSObject {
             width,
             entry.leadingAnchor.constraint(equalTo: searchBody.leadingAnchor, constant: 18),
             entry.trailingAnchor.constraint(equalTo: searchBody.trailingAnchor, constant: -12),
-            entry.centerYAnchor.constraint(equalTo: searchBody.topAnchor, constant: 25),
+            entry.centerYAnchor.constraint(equalTo: searchBody.topAnchor, constant: Design.Metrics.searchHeight / 2),
             help.widthAnchor.constraint(equalToConstant: 28),
             help.heightAnchor.constraint(equalToConstant: 28)
         ])
@@ -230,7 +230,7 @@ final class Chrome: NSObject {
             primary.title = error == nil ? "Wake Tab" : "Try Again"
             searchBox.isHidden = !blank && !spotlight
             search.placeholderString = tab.isPrivate ? "Private search or address" : "Search or enter address"
-            favorites.isHidden = !blank || spotlight || tab.isPrivate || searchHeight.constant > 50
+            favorites.isHidden = !blank || spotlight || tab.isPrivate || searchHeight.constant > Design.Metrics.searchHeight
             if !favorites.isHidden { updateFavorites() }
         }
         window.toolbar?.validateVisibleItems()
@@ -268,9 +268,9 @@ final class Chrome: NSObject {
 
     func showInlineResults(_ scroll: NSScrollView?, count: Int) {
         let available = max(2, Int(pages.bounds.height / 90))
-        let extra = scroll == nil ? 0 : CGFloat(min(count, min(7, available)) * 34 + 10)
+        let extra = scroll == nil ? 0 : CGFloat(min(count, Suggestions.limit, available)) * Design.Metrics.resultHeight + 10
         if let scroll, scroll.superview !== inlineResults { scroll.fill(inlineResults) }
-        searchHeight.constant = 50 + extra
+        searchHeight.constant = Design.Metrics.searchHeight + extra
         messageCenter.constant = -42 + extra / 2
         inlineResults.isHidden = scroll == nil
         if scroll != nil { favorites.isHidden = true }
@@ -476,7 +476,7 @@ extension Chrome: NSToolbarDelegate {
             item.isBordered = false
             item.visibilityPriority = .user
             if inserted { item.view = strip }
-            else { item.image = Design.icon("rectangle.topthird.inset.filled", item.label) }
+            else { item.image = Design.icon(OrbitIcons.workspace, item.label) }
             return item
         }
         guard let action = Action(rawValue: identifier.rawValue) else { return nil }

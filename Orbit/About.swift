@@ -76,21 +76,21 @@ final class AboutController: NSObject, NSWindowDelegate {
         updateButton.target = self
         updateButton.action = #selector(checkForUpdates)
         updateButton.toolTip = "Compare this build with the tested engine on GitHub"
-        let more = Design.button("ellipsis", "More options", self, #selector(showMore(_:)))
+        let more = Design.button(OrbitIcons.more, "More options", self, #selector(showMore(_:)))
 
         func glassButton(_ button: NSButton, width: CGFloat) -> NSView {
             Design.styleGlassButton(button)
             let body = NSView()
-            let glass = Design.glass(body, radius: 18)
+            let glass = Design.glass(body)
             button.fill(body)
             NSLayoutConstraint.activate([
                 glass.widthAnchor.constraint(equalToConstant: width),
-                glass.heightAnchor.constraint(equalToConstant: 36)
+                glass.heightAnchor.constraint(equalToConstant: Design.Metrics.glassHeight)
             ])
             return glass
         }
 
-        return Design.stack([glassButton(updateButton, width: 208), glassButton(more, width: 36)])
+        return Design.stack([glassButton(updateButton, width: 208), glassButton(more, width: Design.Metrics.glassHeight)])
     }
 
     @objc private func showMore(_ sender: NSButton) {

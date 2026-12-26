@@ -1,21 +1,37 @@
 import Foundation
-enum OrbitIcons {
 
+enum OrbitIcons {
     // Layout
     static let toSidebar = "sidebar.left"
     static let toCompact = "menubar.rectangle"
+    static let workspace = "rectangle.topthird.inset.filled"
+    static let full = "rectangle.inset.filled"
 
     // Navigation
     static let back = "chevron.left"
     static let forward = "chevron.right"
     static let reload = "arrow.clockwise"
     static let stop = "xmark"
+    static let find = "text.magnifyingglass"
+    static let commands = "command"
 
     // Tabs
     static let newTab = "plus"
     static let closeTab = "xmark"
     static let pinned = "pin.fill"
     static let allTabs = "square.on.square"
+    static let privateTab = "hand.raised"
+    static let reopen = "arrow.uturn.backward"
+    static let duplicate = "plus.square.on.square"
+    static let pin = "pin"
+    static let sleep = "moon"
+    static let mute = "speaker.slash"
+    static let next = "chevron.right.square"
+    static let previous = "chevron.left.square"
+    static let muted = "speaker.slash.fill"
+    static let asleep = "moon.zzz"
+    static let loading = "hourglass"
+    static let blank = "plus.square"
 
     // Address bar
     static let search = "magnifyingglass"
@@ -30,6 +46,15 @@ enum OrbitIcons {
     static let siteSettings = "slider.horizontal.3"
     static let bookmark = "bookmark"
     static let share = "square.and.arrow.up"
+    static let print = "printer"
+    static let bookmarks = "book"
+    static let history = "clock"
+    static let help = "questionmark.circle"
+    static let more = "ellipsis"
+    static let appearance = "circle.lefthalf.filled"
+    static let pages = "textformat.size"
+    static let shortcuts = "keyboard"
+    static let data = "internaldrive"
 }
 
 enum Provider: String, CaseIterable, Codable {
@@ -124,35 +149,35 @@ enum Action: String, CaseIterable {
     var symbol: String {
         switch self {
         case .new: OrbitIcons.newTab
-        case .privateTab: "hand.raised"
-        case .reopen: "arrow.uturn.backward"
-        case .pin: "pin"
-        case .sleep: "moon"
-        case .duplicate: "plus.square.on.square"
+        case .privateTab: OrbitIcons.privateTab
+        case .reopen: OrbitIcons.reopen
+        case .pin: OrbitIcons.pin
+        case .sleep: OrbitIcons.sleep
+        case .duplicate: OrbitIcons.duplicate
         case .close: OrbitIcons.closeTab
         case .tabs: OrbitIcons.allTabs
-        case .next: "chevron.right.square"
-        case .previous: "chevron.left.square"
-        case .location: "magnifyingglass"
-        case .commands: "command"
+        case .next: OrbitIcons.next
+        case .previous: OrbitIcons.previous
+        case .location: OrbitIcons.search
+        case .commands: OrbitIcons.commands
         case .back: OrbitIcons.back
         case .forward: OrbitIcons.forward
         case .reload: OrbitIcons.reload
-        case .find: "text.magnifyingglass"
-        case .mute: "speaker.slash"
+        case .find: OrbitIcons.find
+        case .mute: OrbitIcons.mute
         case .site: OrbitIcons.siteSettings
         case .share: OrbitIcons.share
-        case .print: "printer"
+        case .print: OrbitIcons.print
         case .bookmark: OrbitIcons.bookmark
         case .library: OrbitIcons.library
-        case .bookmarks: "book"
-        case .history: "clock"
+        case .bookmarks: OrbitIcons.bookmarks
+        case .history: OrbitIcons.history
         case .downloads: OrbitIcons.downloads
         case .sidebar: OrbitIcons.toSidebar
         case .compact: OrbitIcons.toCompact
-        case .full: "rectangle.inset.filled"
+        case .full: OrbitIcons.full
         case .settings: OrbitIcons.settings
-        case .help: "questionmark.circle"
+        case .help: OrbitIcons.help
         }
     }
 
@@ -271,11 +296,11 @@ struct TabSummary: Equatable {
     let muted: Bool
     var symbol: String {
         if isPrivate { return OrbitIcons.privateMode }
-        if muted { return "speaker.slash.fill" }
-        if sleeping { return "moon.zzz" }
+        if muted { return OrbitIcons.muted }
+        if sleeping { return OrbitIcons.asleep }
         if pinned { return OrbitIcons.pinned }
-        if loading { return "hourglass" }
-        return url.isEmpty ? "plus.square" : OrbitIcons.website
+        if loading { return OrbitIcons.loading }
+        return url.isEmpty ? OrbitIcons.blank : OrbitIcons.website
     }
 
     // A system letter symbol distinguishes narrow tabs without requesting favicons.
@@ -288,6 +313,8 @@ struct TabSummary: Equatable {
 }
 
 enum Suggestions {
+    static let limit = 7
+
     static func matches(_ query: String, tabs: [TabSummary], selected: UUID?, privateMode: Bool,
                         bookmarks: [Site], history: [Site], preferences: Preferences) -> [Suggestion] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -302,7 +329,7 @@ enum Suggestions {
         }
         if term.hasPrefix("!") {
             return Provider.allCases.filter { $0.bang.hasPrefix(term) }.map {
-                Suggestion(title: $0.rawValue, detail: $0.bang, symbol: "magnifyingglass", target: .complete($0.bang + " "))
+                Suggestion(title: $0.rawValue, detail: $0.bang, symbol: OrbitIcons.search, target: .complete($0.bang + " "))
             }
         }
         guard preferences.localSuggestions, !term.isEmpty else { return [] }
@@ -314,13 +341,13 @@ enum Suggestions {
         for tab in tabs where tab.isPrivate == privateMode && tab.id != selected && match(tab.title, tab.url) {
             results.append(Suggestion(title: tab.title, detail: "Switch to Tab", symbol: tab.symbol, target: .tab(tab.id)))
             seen.insert(tab.url)
-            if results.count == 7 { return results }
+            if results.count == limit { return results }
         }
         if privateMode { return results }
-        for (sites, symbol) in [(bookmarks, "bookmark"), (history, "clock")] {
+        for (sites, symbol) in [(bookmarks, OrbitIcons.bookmark), (history, OrbitIcons.history)] {
             for site in sites where match(site.title, site.url) && seen.insert(site.url).inserted {
                 results.append(Suggestion(title: site.label, detail: site.url, symbol: symbol, target: .web(site.url)))
-                if results.count == 7 { return results }
+                if results.count == limit { return results }
             }
         }
         return results
