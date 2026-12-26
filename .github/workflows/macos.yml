@@ -39,6 +39,8 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           python3 Scripts/check_macos.py host
+          ./Scripts/doctor.sh
+          ./Scripts/release.sh --rehearse
       - name: Type-check the Chromium bridge
         run: |
           cef=$(Scripts/cef.sh)

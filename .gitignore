@@ -4,3 +4,6 @@
 /.signing-identity
 .DS_Store
 xcuserdata/
+
+/.orbit-practice-*/
+/.orbit-clean-*/

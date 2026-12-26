@@ -24,8 +24,10 @@ python3 Tests/import_legacy.py
 python3 -B Tests/cef.py
 python3 -B Tests/signing.py
 python3 -B Tests/ci_storage.py
+python3 -B Tests/maintenance.py
 if [[ ${1:-} == --appkit ]]; then
   typecheck_browser
+  xcrun swiftc -typecheck -module-cache-path build/ModuleCache Scripts/Trash.swift
   swiftc -swift-version 6 -module-cache-path build/ModuleCache Orbit/Commands.swift Orbit/Address.swift Orbit/Library.swift Tests/AppKit.swift -o build/appkit-tests
   build/appkit-tests
 fi
