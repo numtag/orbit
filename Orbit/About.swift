@@ -1,30 +1,5 @@
 import AppKit
 
-// One copy of Engine/version.json ships with Orbit. GitHub publishes the same
-// format, so we can compare the two without downloading a Chromium archive.
-private struct EngineVersion {
-    let cef: String
-    let chromium: String
-
-    init?(data: Data) {
-        struct Pin: Decodable { let cef_version: String }
-        guard let pin = try? JSONDecoder().decode(Pin.self, from: data) else { return nil }
-        let parts = pin.cef_version.components(separatedBy: "+")
-        guard parts.count == 3, parts[1].wholeMatch(of: #/g[0-9a-f]+/#) != nil,
-              parts[2].hasPrefix("chromium-") else { return nil }
-        cef = parts[0]
-        chromium = String(parts[2].dropFirst("chromium-".count))
-        guard cef.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+/#) != nil,
-              chromium.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/#) != nil else { return nil }
-    }
-
-    func isNewer(than other: EngineVersion) -> Bool {
-        let result = chromium.compare(other.chromium, options: .numeric)
-        if result != .orderedSame { return result == .orderedDescending }
-        return cef.compare(other.cef, options: .numeric) == .orderedDescending
-    }
-}
-
 @MainActor
 final class AboutController: NSObject, NSWindowDelegate {
     // OrbitApp creates the controller on the first click and reuses its window.
@@ -32,13 +7,16 @@ final class AboutController: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .fullSizeContentView],
                           backing: .buffered, defer: false)
     private let isDevelopment: Bool
+    private let manifestURL: URL
     private let installed: EngineVersion?
     var hasVersionInfo: Bool { installed != nil }
     private let versionText: String
     private var check: Task<Void, Never>?
-    private let updateButton = NSButton(title: "Check for Engine Updates…", target: nil, action: nil)
+    let updateButton = NSButton(title: "Check for Engine Updates…", target: nil, action: nil)
 
-    init(isDevelopment: Bool) {
+    init(isDevelopment: Bool,
+         manifestURL: URL = URL(string: "https://raw.githubusercontent.com/numtag/orbit/main/Engine/version.json")!) {
+        self.manifestURL = manifestURL
         self.isDevelopment = isDevelopment
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
@@ -155,16 +133,14 @@ final class AboutController: NSObject, NSWindowDelegate {
             let session = URLSession(configuration: .ephemeral)
             defer { session.invalidateAndCancel() }
             do {
-                let address = "https://raw.githubusercontent.com/numtag/orbit/main/Engine/version.json"
-                guard let url = URL(string: address) else { throw URLError(.badURL) }
-                let request = URLRequest(url: url, timeoutInterval: 12)
+                let request = URLRequest(url: manifestURL, timeoutInterval: 12)
                 let (data, response) = try await session.data(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200,
                       let latest = EngineVersion(data: data) else { throw URLError(.badServerResponse) }
                 guard !Task.isCancelled else { return }
                 if latest.isNewer(than: installed) {
                     report("Engine update available",
-                           "Chromium \(latest.chromium) and CEF \(latest.cef) are available. Pull the latest source and rebuild Orbit.",
+                           "Chromium \(latest.chromium) and CEF \(latest.cef) are available. Rebuild Orbit with the tested engine from the main branch.",
                            instructions: true)
                 } else {
                     report("No newer engine on GitHub", "This copy uses Chromium \(installed.chromium) and CEF \(installed.cef).")

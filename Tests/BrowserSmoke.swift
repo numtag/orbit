@@ -91,11 +91,31 @@ extension Browser {
         print("Verified multiple windows, pinned reorder and 48 deferred tabs without renderer views")
     }
 
+    private func checkEngineUpdate(_ port: UInt16) async {
+        // Exercise a real request and sheet without depending on GitHub or
+        // opening a browser. Deliberately dismiss the instructions button.
+        let local = URL(string: "http://127.0.0.1:\(port)/engine")!
+        let controller = AboutController(isDevelopment: true, manifestURL: local)
+        controller.present()
+        controller.updateButton.performClick(nil)
+        verify(!controller.updateButton.isEnabled)
+        await waitForUI { controller.window.attachedSheet != nil }
+        let sheet = controller.window.attachedSheet!
+        verify(sheet.defaultButtonCell?.title == "View Instructions")
+        controller.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+        await waitForUI { controller.window.attachedSheet == nil }
+        verify(controller.updateButton.isEnabled)
+        controller.window.close()
+        window.makeKeyAndOrderFront(nil)
+        print("Verified manual engine update check against a local manifest")
+    }
+
     func startSmoke(_ port: UInt16) {
         window.toolbar?.insertItem(withItemIdentifier: ToolbarID("back"), at: 1)
         Task {
             await waitForUI { preferences.toolbar?.contains("back") == true }
             checkWindows(port)
+            await checkEngineUpdate(port)
             #if ORBIT_SCREENSHOTS
             checkShortcutRecorder()
             #endif

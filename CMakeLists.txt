@@ -45,7 +45,7 @@ add_executable(Orbit MACOSX_BUNDLE Orbit/main.swift Orbit/Address.swift Orbit/Li
   Orbit/Application.swift Orbit/Browser.swift Orbit/Chrome.swift Orbit/Design.swift Orbit/Menus.swift
   Orbit/Commands.swift Orbit/CommandBar.swift Orbit/Settings.swift Orbit/Tabs.swift Tests/BrowserSmoke.swift)
 orbit_bundle(Orbit Orbit "${ORBIT_IDENTIFIER}" false)
-target_sources(Orbit PRIVATE Orbit/About.swift Engine/version.json)
+target_sources(Orbit PRIVATE Orbit/About.swift Orbit/EngineVersion.swift Engine/version.json)
 set_source_files_properties(Engine/version.json PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 # Xcode compiles the original Icon Composer package and merges icon metadata
 # into the application plist before the post-build signature.

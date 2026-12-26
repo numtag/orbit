@@ -253,3 +253,22 @@ let many = StripPlan(count: 10_000, selected: 8_000, pins: 2, width: 808, center
 precondition(many.slots.count < 20 && many.slots.prefix(2).map(\.index) == [0, 1])
 precondition([7999, 8000, 8001].allSatisfy(many.slots.map(\.index).contains))
 print("Verified centered tab groups, in-place selection, adaptive address width and overflow")
+
+// Keep the About comparison in step with Scripts/cef.py. A new Chromium
+// patch wins even when CEF's patch number starts over at zero.
+func engine(_ version: String) -> EngineVersion? {
+    EngineVersion(data: Data(#"{"cef_version":"\#(version)"}"#.utf8))
+}
+let enginePin = try Data(contentsOf: URL(fileURLWithPath: "Engine/version.json"))
+precondition(EngineVersion(data: enginePin) != nil)
+let installed = engine("158.0.9+gabcdef0+chromium-158.0.8127.9")!
+let newCEF = engine("158.0.10+g1234567+chromium-158.0.8127.9")!
+let newChromium = engine("158.0.0+g1234567+chromium-158.0.8127.10")!
+precondition(newCEF.isNewer(than: installed) && newChromium.isNewer(than: newCEF))
+precondition(!installed.isNewer(than: installed) && !newCEF.isNewer(than: newChromium))
+precondition(EngineVersion(data: Data("not JSON".utf8)) == nil)
+for invalid in ["", "158.1.0", "1.2.3+gnonsense+chromium-158.0.8127.10",
+                "1.2.3+g123abcd+chromium-158.0.1", "1.2.3+g123abcd+chromium-158.0.1.0-beta"] {
+    precondition(engine(invalid) == nil)
+}
+print("Verified About engine metadata, numeric upgrades, downgrades and invalid responses")

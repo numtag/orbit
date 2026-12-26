@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-swiftc -swift-version 6 -module-cache-path build/ModuleCache Orbit/Address.swift Orbit/Library.swift Orbit/Commands.swift Tests/main.swift -o build/address-tests
+swiftc -swift-version 6 -module-cache-path build/ModuleCache Orbit/Address.swift Orbit/Library.swift Orbit/Commands.swift Orbit/EngineVersion.swift Tests/main.swift -o build/address-tests
 build/address-tests
 python3 Tests/import_legacy.py
 python3 -B Tests/cef.py
