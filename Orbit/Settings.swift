@@ -435,17 +435,23 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private func measureSize() {
         let root = library.profile.root
         dataStatus.stringValue = "Measuring profile…"
+        let measurement = Task.detached(priority: .utility) {
+            let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
+            let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys))
+            var bytes: Int64 = 0
+            while !Task.isCancelled, let url = files?.nextObject() as? URL {
+                let attrs = try? url.resourceValues(forKeys: keys)
+                if attrs?.isRegularFile == true { bytes += Int64(attrs?.fileSize ?? 0) }
+            }
+            return bytes
+        }
         measureTask = Task { [weak self] in
-            let size = await Task.detached(priority: .utility) {
-                let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
-                let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys))
-                var bytes: Int64 = 0
-                while let url = files?.nextObject() as? URL {
-                    let attrs = try? url.resourceValues(forKeys: keys)
-                    if attrs?.isRegularFile == true { bytes += Int64(attrs?.fileSize ?? 0) }
-                }
-                return bytes
-            }.value
+            // Leaving Data also stops the actual disk scan.
+            let size = await withTaskCancellationHandler {
+                await measurement.value
+            } onCancel: {
+                measurement.cancel()
+            }
             guard !Task.isCancelled else { return }
             self?.dataStatus.stringValue = ByteCountFormatter.string(fromByteCount: size, countStyle: .file) + " in the Orbit profile"
         }

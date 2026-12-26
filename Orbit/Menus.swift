@@ -250,7 +250,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         case .forward: page?.forward()
         case .site: showSiteSettings()
         case .share: sharePage()
-        case .mute: if let page { page.muted.toggle(); updateTabs() }
+        case .mute: if let current { current.page?.muted.toggle(); update(current) }
         case .find: chrome.showFind()
         case .print: page?.print()
         case .bookmark:
@@ -315,7 +315,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         case .pin: togglePin(tab); updateContent()
         case .duplicate: createTab(privateMode: tab.isPrivate, address: tab.url)
         case .sleep: sleepTab(tab)
-        case .mute: tab.page?.muted.toggle(); updateTabs()
+        case .mute: tab.page?.muted.toggle(); update(tab)
         case .close: close(tab)
         default: break
         }

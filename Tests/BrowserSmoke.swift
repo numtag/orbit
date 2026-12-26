@@ -78,6 +78,11 @@ extension Browser {
         second.moveTab(unloaded[1].id, before: unloaded[0].id)
         verify(second.tabs.first === unloaded[1])
         verify(second.sessionTabs(index: 1).count == 49)
+        let last = unloaded.last!
+        verify(second.suggestions("second#48").first?.target == .tab(last.id))
+        second.close(last)
+        verify(second.suggestions("second#48").isEmpty)
+        verify(second.tabs.count == 48 && second.tabs.allSatisfy { $0.page == nil && $0.host == nil })
         app.closeWindow(second)
         app.privateWindow()
         let secret = app.windows.last!

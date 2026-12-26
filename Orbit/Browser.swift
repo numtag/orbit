@@ -46,6 +46,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private(set) var current: Tab?
     private weak var lastRegular: Tab?
     private var summaries: [TabSummary] = []
+    private var displayedSelection: UUID?
     var page: OrbitPage? { current?.page }
     var library: Library { app.library }
     var preferences: Preferences { library.preferences }
@@ -127,10 +128,13 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             tab.savedURL = url.absoluteString
             tab.deferred = true
         }
-        tabs.insert(tab, at: pinned ? pinnedCount : tabs.count)
+        let index = pinned ? pinnedCount : tabs.count
+        tabs.insert(tab, at: index)
+        // A new background link should never poll every live Chromium page.
+        if summaries.count == tabs.count - 1 { summaries.insert(tab.summary, at: index) }
         if background && current != nil {
             // Defer the renderer until the user actually visits this tab.
-            updateTabs()
+            presentTabs()
         } else {
             select(tab)
             if tab.url.isEmpty { chrome.focusNewTab() }
@@ -161,10 +165,8 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             tab.deferred = false
             navigate(tab.savedURL)
         } else {
-            updateContent()
-            updateTabs()
+            update(tab)
             tab.page?.focus()
-            checkSmoke()
         }
     }
 
@@ -390,6 +392,9 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             if recentlyClosed.count > 20 { recentlyClosed.removeFirst() }
         }
         tabs.remove(at: index)
+        if summaries.indices.contains(index), summaries[index].id == tab.id {
+            summaries.remove(at: index)
+        }
         if tabs.isEmpty {
             if !closing && app.windows.count == 1 { library.save([], selected: 0) }
             current = nil
@@ -401,7 +406,7 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         } else if current === tab {
             select(tabs[min(index, tabs.count - 1)])
         } else {
-            updateTabs()
+            presentTabs()
         }
     }
 
@@ -457,30 +462,41 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
 
     func update(_ tab: Tab) {
         guard !closing else { return }
-        if tab === current { updateContent() }
-        // Avoid polling every other CEF process on title and navigation callbacks.
+        let item = tab.summary
+        if tab === current { updateContent(using: item) }
         if summaries.count == tabs.count, let index = summaries.firstIndex(where: { $0.id == tab.id }) {
-            let item = tab.summary
-            if summaries[index] != item { summaries[index] = item }
-            chrome.showTabs(summaries, active: current?.id)
+            let changed = summaries[index] != item
+            if changed { summaries[index] = item }
+            // Both layouts draw the selected tab in the address field. Its
+            // loading and title changes need no other tab or sidebar redraw.
+            if displayedSelection != current?.id || (changed && tab !== current) { presentTabs() }
         } else {
             updateTabs()
         }
         checkSmoke()
     }
 
+    // Rebuild all snapshots only for a restore, reordering or explicit refresh.
     func updateTabs() {
         summaries = tabs.map(\.summary)
-        chrome.showTabs(summaries, active: current?.id)
+        presentTabs()
     }
 
-    func updateContent() {
+    private func presentTabs() {
+        if summaries.count != tabs.count { summaries = tabs.map(\.summary) }
+        displayedSelection = current?.id
+        chrome.showTabs(summaries, active: displayedSelection)
+    }
+
+    func updateContent(using summary: TabSummary? = nil) {
         guard let tab = current else { return }
+        let item = summary ?? tab.summary
         let appName = library.profile.isDevelopment ? "Orbit Development" : "Orbit"
-        window.title = (tab.isPrivate ? "Private" : tab.title) + " — " + appName
+        let title = (tab.isPrivate ? "Private" : item.title) + " — " + appName
+        if window.title != title { window.title = title }
         let error = tab.creationFailed ? "Chromium could not start this tab." : page?.failure
         tab.host?.isHidden = error != nil
         if error != nil || page == nil || !preferences.pages.previewLinks { chrome.previewLink("") }
-        chrome.showPage(tab.summary, page: page, error: error, progress: tab.progress)
+        chrome.showPage(item, page: page, error: error, progress: tab.progress)
     }
 }
