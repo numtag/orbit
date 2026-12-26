@@ -1,24 +1,31 @@
 # Orbit
 
-A Chromium browser for **Apple Silicon Macs running macOS 27.3 or newer**. Orbit uses Swift and AppKit for the Liquid Glass toolbar, sidebar and Command Bar. The Chromium Embedded Framework (CEF) renders web pages.
+A Chromium browser for **Apple Silicon Macs running macOS 27.0 or newer**. Orbit uses Swift and AppKit for the Liquid Glass toolbar, sidebar and Command Bar. The Chromium Embedded Framework (CEF) renders web pages.
 
 [Build from source](#build-from-source-on-your-mac) · [Open in Xcode](#open-in-xcode) · [Chromium updates](#chromium-updates) · [Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely)
 
-**Version 0.4.2** · Use `main` for the latest changes, including the centralized SF Symbols and reload animation. [Archived versions and screenshot workflows](https://github.com/numtag/orbit/tags) preserve earlier snapshots.
+**Orbit 0.5 preview** lives on [`orbit-0.5`](https://github.com/numtag/orbit/tree/orbit-0.5). It supports macOS 27.0, 27.1, 27.2 and 27.3 on Apple Silicon. [`main`](https://github.com/numtag/orbit/tree/main) is the separate stable development line. [Archived versions](https://github.com/numtag/orbit/tags) preserve earlier snapshots.
+
+**New in 0.5** Open **Orbit → About Orbit** for the app, Chromium and CEF versions. Use **…** to copy those details or read the bundled credits and license. **Check for Engine Updates…** compares your engine with the tested version on GitHub using one user-initiated request. Xcode runs now use an isolated profile, and you can choose a signing identity once per checkout.
 
 **Before upgrading from 0.4** read [Safe Storage and notifications](#safe-storage-and-notifications). Your Orbit library carries over, but websites start with fresh storage and may require signing in again.
 
 ## Build from source on your Mac
 
-**Orbit 0.4.2 requires a local build for testing.** This project has no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. Build the source on your Mac instead. The script signs the app and its nested components locally and checks their signatures. This does not notarize the app. Keep Gatekeeper enabled.
+**Build Orbit 0.5 from source on your Mac.** There is no Developer ID distribution signature or Apple notarization. Gatekeeper can block a downloaded, ad hoc signed app. The build signs and verifies the app and nested components locally. This does not notarize the app. Keep Gatekeeper enabled.
 
-[Download the source ZIP](https://github.com/numtag/orbit/archive/refs/heads/main.zip), extract it, then open Terminal in the extracted folder. Alternatively, clone with `git clone https://github.com/numtag/orbit.git` and run `cd orbit`.
+Use a native arm64 terminal on macOS 27.0 or newer, full Xcode 27 with the macOS 27 SDK or later, and CMake 3.25+. Open Xcode once to complete setup. With Homebrew, install CMake using `brew install cmake`. Quit any running copy of Orbit.
 
-Use a native arm64 terminal on macOS 27.3 or newer. Select full Xcode 27.3 or newer with the macOS 27.3 SDK or later, complete its first-launch setup, and install CMake 3.25+. With Homebrew, install CMake using `brew install cmake`. Quit any running copy of Orbit, then build and test with one command
+Start in a fresh folder alongside any existing copy. This leaves your Xcode playground and uncommitted edits intact. On an 8 GB Mac, one build job limits peak memory use.
 
 ```sh
-./Scripts/verify.sh
+cd ~/Downloads
+git clone --branch orbit-0.5 https://github.com/numtag/orbit.git Orbit-0.5
+cd Orbit-0.5
+JOBS=1 ./Scripts/verify.sh
 ```
+
+Alternatively, [download the 0.5 source ZIP](https://github.com/numtag/orbit/archive/refs/heads/orbit-0.5.zip), extract it and run `JOBS=1 ./Scripts/verify.sh` in the extracted folder. A ZIP has no Git history.
 
 The smoke test opens a temporary browser window and closes it automatically. After `ORBIT_SMOKE_OK` and a successful exit, launch the verified app with
 
@@ -36,9 +43,30 @@ After building, run this from the project folder
 open build/Orbit.xcodeproj
 ```
 
-Select the **Orbit** scheme and **My Mac**, then press **⌘R**. A normal launch uses your regular Orbit profile. Quit any other running copy first.
+Choose **Orbit** and **My Mac**, then press **⌘R**. The generated Run scheme points `ORBIT_DEVELOPMENT_ROOT` at this checkout. Use **Orbit → About Orbit** to confirm that the title says **Orbit Development** before experimenting. Quit any other running copy first.
 
-Edit the Swift files in [Orbit](Orbit/). Symbol names live in [Commands.swift](Orbit/Commands.swift) and the reload animation lives in [CommandBar.swift](Orbit/CommandBar.swift). After changing the source list or CEF version, regenerate the project with `JOBS=1 ./Scripts/build.sh` and reopen it.
+| Launch | Data folder | Keychain service |
+| --- | --- | --- |
+| Xcode **⌘R** with the generated scheme | `.orbit-development/` in this checkout | Orbit Development Safe Storage |
+| Finder or `open build/Release/Orbit.app` | `~/Library/com.numtag.orbit/` | Orbit Safe Storage |
+| `Scripts/verify.sh` smoke tests | Temporary directory under `build/` | Unique Orbit UI Test item, removed on normal shutdown |
+
+The development folder is hidden and ignored by Git. Use **Settings → Data → Show in Finder** to locate it, or press **⇧⌘.** in Finder. It survives regenerating `build/` and disappears if you delete the checkout. Xcode checkouts have separate files and share the development Keychain service. Files saved to Downloads stay separate in every mode. A custom scheme without the environment setting uses the regular profile. If you move the checkout, regenerate the project.
+
+Edit the source files in [Orbit](Orbit/). Xcode project files are generated. After changing CMake, adding files, or updating CEF, run `JOBS=1 ./Scripts/build.sh` and reopen the project. See the [development guide](DEVELOPMENT.md) for the code map, a small first change, testing and Git steps.
+
+### Optional signing for Xcode
+
+Ad hoc signing is the default. It can cause another Keychain prompt when your app changes. If you already have a valid **Apple Development** certificate with its private key, run this once in the checkout and choose its number.
+
+```sh
+./Scripts/sign.sh --configure
+JOBS=1 ./Scripts/verify.sh
+```
+
+The ignored `.signing-identity` file contains only the certificate fingerprint. Both Xcode and Terminal use it on subsequent builds. You can open Xcode normally. If no certificate is available, keep the default or manage certificates in **Xcode → Settings → Accounts**. Reconfigure an expired identity or remove only that file to return to ad hoc signing. The build fails if the configured identity cannot be used. GitHub CI signs ad hoc.
+
+A consistent signature can reduce repeat prompts. macOS controls Keychain authorization and may ask again, especially after changing identities. Verify the app and the service before granting access. Signing does not bypass Keychain permissions or provide notarization.
 
 ### Application icon
 
@@ -54,7 +82,9 @@ Orbit includes its [Icon Composer project](Resources/Orbit.icon). Xcode compiles
 
 A failed test, missing checksum, unavailable runner or concurrent push leaves the existing version in place. The next scheduled run checks again. For an immediate retry, use **Actions → Update Chromium → Run workflow** on `main`. GitHub can delay scheduled runs and may disable them after 60 days of inactivity in public repositories. To pause updates, disable that workflow under Actions.
 
-**To update a local build**, quit Orbit, close Xcode and run these commands from a clean checkout on `main`. Back up your profile before a major upgrade if you may want to go back.
+**On the 0.5 preview**, the scheduled workflow still updates only `main`. Pulling `orbit-0.5` alone will not import an engine change from `main`. About Orbit reads only the public [engine manifest](https://raw.githubusercontent.com/numtag/orbit/main/Engine/version.json) when you click the check button. No browser history or page address is sent. To test the exact engine committed on `main` with 0.5, use [the branch instructions](DEVELOPMENT.md#try-a-tested-chromium-update).
+
+**To update a local build on main**, quit Orbit, close Xcode and run these commands from a clean checkout on `main`. Back up your profile before a major upgrade if you may want to go back.
 
 ```sh
 git pull --ff-only && JOBS=1 ./Scripts/verify.sh
@@ -125,7 +155,7 @@ Drag tabs to reorder within the pinned or regular group. Control-click a tab for
 
 Orbit tells Chromium to use the macOS Keychain service **Orbit Safe Storage**, account **Orbit**, for encrypted website data. Orbit leaves the shared **Chromium Safe Storage** entry alone. If an older build asks to use that shared item, you can deny the request and quit it. A locally rebuilt app may still trigger a macOS access check for its own Orbit key because ad hoc signatures can change. Check the requesting app and item name.
 
-To find the key, open **Orbit → Settings → Data → Orbit Safe Storage…** or launch Keychain Access from Spotlight. Select the login keychain and search for `Orbit Safe Storage`. Check that the account is `Orbit`. The entry may appear only after Chromium needs it.
+To find the key, open **Orbit → Settings → Data → Show Keychain Details…** or launch Keychain Access from Spotlight. Select the login keychain and search for `Orbit Safe Storage` for normal launches or `Orbit Development Safe Storage` for Xcode. Check that the account is `Orbit`. The entry may appear only after Chromium needs it.
 
 To retire the key, quit Orbit and remove the profile first. Only when you no longer need that profile or any backups, delete the matching **Orbit Safe Storage** entry in Keychain Access. Losing the key can make previously encrypted cookies unreadable. A normal profile reset leaves the key intact so you can restore a backup. **Leave Chromium Safe Storage in place.** Other apps may rely on it.
 
@@ -133,7 +163,7 @@ Web notifications and Chromium's system notification integration are disabled at
 
 ## Reset Orbit or remove it completely
 
-**Orbit keeps its on-disk profile in `~/Library/com.numtag.orbit/`.** The Keychain item and downloads stay separate. Chromium on macOS normally mirrors profiles under Application Support into a second folder under Caches. Putting the profile directly under your user Library keeps Chromium’s profile and caches together.
+**A normal launch keeps the profile in `~/Library/com.numtag.orbit/`.** Xcode uses [the separate development profile](#open-in-xcode). Reset affects only the active profile. The confirmation shows its full path. The Keychain item and downloads stay separate. Chromium on macOS normally mirrors profiles under Application Support into a second folder under Caches. Putting the profile directly under your user Library keeps Chromium’s profile and caches together.
 
 For a one-step reset, choose **Settings → Data → Move Profile to Trash and Quit…** and confirm. Orbit closes Chromium before moving the folder. If you prefer to inspect the contents first, use Finder.
 
@@ -160,9 +190,9 @@ The JSON files are plain text and appear as you use the features. Treat the whol
 
 ### Upgrading from a previous build
 
-Upgrading from 0.4.1 keeps your existing library, website storage and Keychain item.
+A normal 0.5 launch reuses your 0.4.1 or 0.4.2 library, website storage and Keychain item. For a reversible trial, use Xcode’s separate profile or back up the regular profile with Orbit closed before upgrading Chromium.
 
-Orbit 0.4.2 reuses the `State/` directory from consolidated 0.3 and 0.4 profiles, including bookmarks, history, saved tabs and preferences. It opens a new `WebData/` store. The old `Chromium/` folder stays untouched because its encrypted content used a different key. Site sign-ins, permissions and local website data start fresh. Back up the whole folder with Orbit closed before upgrading if you need a rollback.
+For older versions, Orbit 0.5 reuses the `State/` directory from consolidated 0.3 and 0.4 profiles, including bookmarks, history, saved tabs and preferences. It opens a new `WebData/` store. The old `Chromium/` folder stays untouched because its encrypted content used a different key. Site sign-ins, permissions and local website data start fresh. Back up the whole folder with Orbit closed before upgrading if you need a rollback.
 
 Older builds kept data in several locations. Orbit never scans those on startup. To import an older split profile, quit all copies of Orbit and run `python3 Scripts/import_legacy.py` in the source folder **before the first normal launch**. Running `./Scripts/verify.sh` first is fine. The importer converts Orbit’s preference keys and leaves older website storage in its original location. It refuses to overwrite an existing destination or copy a locked profile. If interrupted, move the incomplete destination aside before retrying.
 
@@ -177,14 +207,14 @@ Once you have checked your imported data, or if you prefer a clean start, review
 
 ### What stays outside the folder
 
-- **Orbit Safe Storage** lives in the login keychain. See [Safe Storage and notifications](#safe-storage-and-notifications) for removal. Isolated tests use unique `Orbit UI Test <UUID>` services and remove their own item after shutdown. A crash may leave a test item behind.
+- **Orbit Safe Storage** and **Orbit Development Safe Storage** live in the login keychain. Retire the development key only when you have finished with every development profile and backup. See [Safe Storage and notifications](#safe-storage-and-notifications) for removal. Isolated tests use unique `Orbit UI Test <UUID>` services and remove their own item after shutdown. A crash may leave a test item behind.
 - **Downloads and exports** remain in your usual Downloads folder or wherever you saved them, including files saved in private tabs. Interrupted transfers can leave partial files such as `.crdownload` beside the destination. Orbit’s own transfer list lives in memory.
-- **Source and build files** stay in the extracted project or checkout. `.vendor/` holds CEF. `build/` holds the Xcode project, app, helpers, compiler caches, tests and optional `screenshots/`. Tests use disposable profiles inside `build/` and clean them up on exit. A hard interruption can leave a test directory behind. The downloaded source ZIP and any app copies you made are separate. Keep any source edits you need.
+- **Source and build files** stay in the extracted project or checkout. `.vendor/` holds CEF. `.orbit-development/` holds Xcode browsing data and `.signing-identity` holds your optional signing preference. `build/` holds the Xcode project, app, helpers, compiler caches, tests and optional `screenshots/`. Tests use disposable profiles inside `build/` and clean them up on exit. A hard interruption can leave a test directory behind. The downloaded source ZIP and any app copies you made are separate. Keep any source edits you need.
 - **macOS and shared services** may retain AppKit preferences, window state, temporary files, caches, Finder and recent-item metadata, Keychain items, diagnostic reports and unified logs. Examples include `~/Library/Preferences/com.numtag.orbit.plist`, `~/Library/Saved Application State/com.numtag.orbit.savedState/`, `~/Library/Caches/com.numtag.orbit/`, `~/Library/HTTPStorages/com.numtag.orbit/`, `~/Library/Logs/DiagnosticReports/Orbit*.ips` and the system temporary directory. Xcode may keep DerivedData and shared build caches. These locations vary by system and may never appear. Leave shared folders, Keychain entries and system logs alone.
 
 ## On an 8 GB MacBook Neo
 
-Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank, sleeping and deferred tabs have no Chromium browser or page host view. Compact mode only draws tabs that fit. The sidebar and command results reuse native table cells. Suggestions use a local snapshot of the tabs.
+Only arm64 builds are supported. Compilation defaults to two parallel jobs. Use `JOBS=1 ./Scripts/verify.sh` to lower peak build pressure. Blank, sleeping and deferred tabs have no Chromium browser or page host view. Compact mode only draws tabs that fit. The sidebar and command results reuse native table cells. Suggestions reuse a snapshot of the tabs. Switching tabs and opening background links reuse the other tabs’ snapshots. Leaving Settings → Data cancels the profile size scan.
 
 Live pages keep Chromium’s process isolation and GPU acceleration. Background pages you have already visited stay live until you close them or explicitly put them to sleep. Memory use depends on the sites you open. Compare Activity Monitor’s memory pressure and Orbit Helper processes before and after sleeping a heavy tab.
 
@@ -198,12 +228,14 @@ python3 Scripts/smoke.py
 
 The tests cover URL and command parsing, search, shortcut conflicts, suggestions, profile persistence and cleanup, download preservation and legacy import. The AppKit checks type-check the browser and test native glass and symbols. The smoke test uses real Chromium against a temporary loopback server. It exercises navigation, JavaScript, keyboard commands, multiple windows, deferred tabs, the three layouts, Find, zoom and site controls, sleep and wake, bookmarks, private isolation, website dialogs, download cancellation and shutdown.
 
-[Orbit macOS CI](https://github.com/numtag/orbit/actions/workflows/macos.yml) verifies signatures, arm64 architecture for Orbit and CEF, and the macOS 27.3 deployment target for Orbit and all five helpers. `.macos-version` sets the release minimum. If the runner has the new SDK but runs an older OS, CI exercises the same browser sources in a separate disposable test bundle (`com.numtag.orbit.uitests`) and builds and verifies the 27.3 release separately. That runner cannot launch the release itself. The test host requires an isolated test profile.
+[Orbit macOS CI](https://github.com/numtag/orbit/actions/workflows/macos.yml) builds and runs both the normal Release app and the Xcode Debug configuration on an Apple Silicon Mac. The checks verify signatures, the generated Run scheme, the icon, embedded version information and licenses, the arm64 architecture and the macOS 27.0 target for Orbit and its five helpers. The CEF framework and its libraries must run on the same minimum OS. [`.macos-version`](.macos-version) sets the deployment target. A CI run exercises the macOS version installed on that runner.
+
+The About tests compare versions numerically, reject malformed manifests and use a loopback server to exercise a real update sheet. Signing tests simulate the certificate picker without using a personal identity.
 
 CI uploads the **Orbit-screenshots** artifact for 14 days. It contains only light and dark PNGs of real running windows. The reading example is a local text fixture. To capture windows on your Mac, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots/`. Normal builds exclude the capture code.
 
 ## Scope and safety
 
-This is an early development build. The app uses CEF's sandbox initialization and ad hoc local signing. Installed copies have no automatic security updates, notarization, extension support or extension marketplace. Avoid sensitive browsing. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
+This is an early development build. The app uses CEF's sandbox initialization and local signing. Installed copies have no automatic security updates, notarization, extension support or extension marketplace. Avoid sensitive browsing. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
 
 The bundle includes the CEF license and Chromium credits.
