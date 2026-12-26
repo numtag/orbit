@@ -3,6 +3,11 @@ import ScreenCaptureKit
 
 @MainActor
 struct WindowCapture {
+    enum Scene: String {
+        case compact, general, about
+        case sidebarCommands = "sidebar-commands"
+    }
+
     let mode: String
     let directory: URL
 
@@ -15,7 +20,7 @@ struct WindowCapture {
         NSApp.appearance = NSAppearance(named: mode == "dark" ? .darkAqua : .aqua)
     }
 
-    func save(_ window: NSWindow, scene: String) async throws {
+    func save(_ window: NSWindow, scene: Scene) async throws {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         window.contentView?.layoutSubtreeIfNeeded()
@@ -36,7 +41,7 @@ struct WindowCapture {
         for attempt in 1...12 {
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let bitmap = NSBitmapImageRep(cgImage: image)
-            if ["sidebar", "compact", "narrow", "crowded", "full", "loading"].contains(scene) && !hasPageContent(bitmap) {
+            if (scene == .compact || scene == .sidebarCommands) && !hasPageContent(bitmap) {
                 print("Waiting for Chromium to paint \(scene), attempt \(attempt)")
                 try await Task.sleep(for: .milliseconds(350))
                 continue
@@ -44,7 +49,7 @@ struct WindowCapture {
             guard let png = bitmap.representation(using: .png, properties: [:]) else {
                 throw CaptureError.encoding
             }
-            let url = directory.appendingPathComponent("orbit-\(scene)-\(mode).png")
+            let url = directory.appendingPathComponent("orbit-\(scene.rawValue)-\(mode).png")
             try png.write(to: url, options: .atomic)
             print("Captured \(url.lastPathComponent) (\(image.width) × \(image.height))")
             return
@@ -53,8 +58,7 @@ struct WindowCapture {
     }
 
     // A load callback can arrive before the composited frame after a tab switch.
-    // Sample only the central area of the reading fixture, away from the toolbar
-    // and sidebar. Its text and background must have distinct brightnesses.
+    // Sample the center of the page or Command Bar, away from the window chrome.
     private func hasPageContent(_ bitmap: NSBitmapImageRep) -> Bool {
         var low: CGFloat = 1
         var high: CGFloat = 0

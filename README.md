@@ -235,7 +235,14 @@ The tests cover URL and command parsing, search, shortcut conflicts, suggestions
 
 The About tests compare versions numerically, reject malformed manifests and use a loopback server to exercise a real update sheet. Signing tests simulate the certificate picker without using a personal identity. On disposable GitHub-hosted Macs, each test suite creates a temporary keychain, verifies the expected Chromium service for each launch, restores the runner’s default and deletes the temporary keychain. Local verification keeps your default keychain unchanged and removes only its own randomly named test item.
 
-CI uploads the **Orbit-screenshots** artifact for 14 days. It contains only light and dark PNGs of real running windows. The reading example is a local text fixture. To capture windows on your Mac, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots/`. Normal builds exclude the capture code.
+CI keeps the **Orbit-screenshots** artifact for 14 days. It contains eight PNGs of real windows, one light and one dark for each view.
+
+- Sidebar with the Command Bar open
+- Compact top bar with the Command Bar closed
+- About Orbit
+- Settings → General
+
+The reading page uses local sample text. To capture the same views on your Mac, run `ORBIT_SCREENSHOTS=ON ./Scripts/verify.sh` and look in `build/screenshots/`. Normal builds exclude the capture code.
 
 ## Scope and safety
 

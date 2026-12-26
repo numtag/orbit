@@ -9,7 +9,6 @@ import re
 import secrets
 import subprocess
 import sys
-import time
 from tempfile import TemporaryDirectory
 
 
@@ -62,11 +61,6 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(pages[self.path])
-        if self.path == "/reading":
-            # Hold only the final byte so CI can see Chromium's real loading state.
-            self.wfile.flush()
-            time.sleep(3)
-            self.wfile.write(b"\n")
 
 
 build = Path(__file__).resolve().parents[1] / "build"

@@ -319,14 +319,8 @@ extension Browser {
     #if ORBIT_SCREENSHOTS
     func captureScenes(_ capture: WindowCapture, port: UInt16) async {
         do {
-            try await capture.save(window, scene: "new-tab")
             let address = "http://127.0.0.1:\(port)/reading"
             navigate(address)
-            await waitForUI { page?.title == "Field Notes" }
-            if page?.loading == true {
-                print("Chromium load progress \(current?.progress ?? 0)")
-                try await capture.save(window, scene: "loading")
-            }
             for _ in 0..<100 {
                 if page?.title == "Field Notes" && page?.loading == false { break }
                 try await Task.sleep(for: .milliseconds(100))
@@ -343,7 +337,8 @@ extension Browser {
             }
             moveTab(tabs[3].id, before: reading.id)
             updateTabs()
-            try await capture.save(window, scene: "compact")
+            try await capture.save(window, scene: .compact)
+            verify(!chrome.sideMode && !chrome.fullMode && !chrome.spotlight && chrome.search.isHiddenOrHasHiddenAncestor)
             let groupWidth = chrome.location.frame.width
             verify(groupWidth < singleWidth)
             let strip = chrome.strip
@@ -354,17 +349,16 @@ extension Browser {
             verify(abs(center - window.frame.width / 2) <= 1)
             let originalFrame = window.frame
             window.setContentSize(NSSize(width: window.contentMinSize.width, height: 560))
-            try await capture.save(window, scene: "narrow")
-            verify(chrome.location.frame.width < groupWidth && chrome.location.field.bounds.width > 120)
+            // Keep the layout checks independent of screenshot timing.
+            await waitForUI { chrome.location.frame.width < groupWidth && chrome.location.field.bounds.width > 120 }
             let extra = (0..<20).map { index in
                 let tab = createTab(privateMode: false, address: address + "#extra-\(index)", background: true)
                 tab.savedTitle = String(UnicodeScalar(65 + index)!)
                 return tab
             }
             updateTabs()
-            try await capture.save(window, scene: "crowded")
+            await waitForUI { strip.subviews.contains { !$0.isHidden && $0.identifier?.rawValue == "tabs" } }
             verify(extra.allSatisfy { $0.deferred && $0.host == nil })
-            verify(strip.subviews.contains { !$0.isHidden && $0.identifier?.rawValue == "tabs" })
             verify(chrome.location.frame.width == 208)
             print("Compact address widths \(singleWidth), \(groupWidth), \(chrome.location.frame.width)")
             for tab in extra { closeTab(tab.id) }
@@ -381,25 +375,30 @@ extension Browser {
             let compactPositions = trafficLights()
             perform(.sidebar)
             verify(chrome.sidebar.otherTabCount == tabs.count - 1)
-            try await capture.save(window, scene: "sidebar")
+            searchCommands()
+            try await capture.save(window, scene: .sidebarCommands)
+            verify(chrome.sideMode && chrome.spotlight && !chrome.search.isHiddenOrHasHiddenAncestor)
+            verify(chrome.search.stringValue == "/")
+            chrome.commands.cancel()
             let sidebarPositions = trafficLights()
             print("Compact \(compactPositions), sidebar \(sidebarPositions)")
             verify(compactPositions.count == 3 && sidebarPositions == compactPositions)
             perform(.full)
-            try await capture.save(window, scene: "full")
+            verify(chrome.fullMode && window.toolbar == nil)
             perform(.compact)
-            searchCommands()
-            try await capture.save(window, scene: "commands")
-            chrome.commands.cancel()
-            app.settings.present("Websites")
-            try await capture.save(app.settings.captureWindow, scene: "settings")
-            for section in ["Shortcuts", "Data", "General", "Appearance", "Tabs", "Pages"] {
+            verify(!chrome.sideMode && !chrome.fullMode && !chrome.spotlight)
+            let settings = app.settings.captureWindow
+            for section in ["Websites", "Shortcuts", "Data", "Appearance", "Tabs", "Pages"] {
                 app.settings.present(section)
-                try await capture.save(app.settings.captureWindow, scene: section.lowercased())
+                settings.contentView?.layoutSubtreeIfNeeded()
+                verify(settings.title.hasPrefix(section))
             }
-            app.settings.captureWindow.close()
+            app.settings.present("General")
+            try await capture.save(settings, scene: .general)
+            verify(settings.toolbar?.selectedItemIdentifier == ToolbarID("General"))
+            settings.close()
             app.showAbout()
-            try await capture.save(app.about.window, scene: "about")
+            try await capture.save(app.about.window, scene: .about)
             app.about.window.close()
             if ProcessInfo.processInfo.environment["ORBIT_CI_CAPTURE"] == "1" {
                 // Inspect notification status only on the disposable CI machine.
