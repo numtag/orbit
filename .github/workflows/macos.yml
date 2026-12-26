@@ -57,7 +57,7 @@ jobs:
       - name: Build and verify the normal Release app and all helpers
         run: Scripts/build.sh
       - name: Exercise the Release app with Chromium
-        run: python3 Scripts/smoke.py
+        run: python3 Scripts/smoke.py --ci-keychain
       - name: Build the Xcode Debug configuration with capture support
         env:
           ORBIT_SCREENSHOTS: "ON"
@@ -66,7 +66,7 @@ jobs:
         id: smoke
         env:
           ORBIT_SCREENSHOTS: "ON"
-        run: python3 Scripts/smoke.py --debug
+        run: python3 Scripts/smoke.py --ci-keychain --debug
       - name: Upload Orbit window captures
         if: always() && steps.smoke.outcome != 'skipped' && hashFiles('build/screenshots/orbit-*.png') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

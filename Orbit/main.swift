@@ -19,8 +19,12 @@ do {
     }, {
         MainActor.assumeIsolated { application?.quit() }
     })
-    // Each test owns a unique, disposable item. Never inspect a user's real key.
-    if smokePort != nil {
+    // A hosted test creates its own temporary keychain and checks that this
+    // exact service exists inside it before removing the entire keychain.
+    if smokePort != nil, ProcessInfo.processInfo.environment["ORBIT_SMOKE_CI_KEYCHAIN"] == "1" {
+        print("ORBIT_TEST_SERVICE=\(profile.keychainService)")
+    } else if smokePort != nil {
+        // Local tests only clean up their own randomly named item.
         let item: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: profile.keychainService,

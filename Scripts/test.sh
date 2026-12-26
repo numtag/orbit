@@ -23,6 +23,7 @@ build/address-tests
 python3 Tests/import_legacy.py
 python3 -B Tests/cef.py
 python3 -B Tests/signing.py
+python3 -B Tests/ci_storage.py
 if [[ ${1:-} == --appkit ]]; then
   typecheck_browser
   swiftc -swift-version 6 -module-cache-path build/ModuleCache Orbit/Commands.swift Orbit/Address.swift Orbit/Library.swift Tests/AppKit.swift -o build/appkit-tests
