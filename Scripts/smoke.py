@@ -67,7 +67,7 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 build = Path(__file__).resolve().parents[1] / "build"
-app = build / "Release/Orbit.app"
+app = build / ("Debug" if "--debug" in sys.argv else "Release") / "Orbit.app"
 binary = app / "Contents/MacOS/Orbit"
 
 

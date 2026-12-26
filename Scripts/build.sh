@@ -6,10 +6,12 @@ if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
   exit 1
 fi
 
+configuration=Release
+if [[ ${1:-} == --debug ]]; then configuration=Debug; fi
 python3 Scripts/check_macos.py sdk
 cef=$(Scripts/cef.sh)
 cmake -S . -B build -G Xcode -DORBIT_SCREENSHOTS="${ORBIT_SCREENSHOTS:-OFF}" \
   -DCEF_ROOT="$cef" -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)"
-cmake --build build --config Release --target Orbit --parallel "${JOBS:-2}"
-codesign --verify --deep --strict --verbose build/Release/Orbit.app
-python3 Scripts/check_macos.py bundle
+cmake --build build --config "$configuration" --target Orbit --parallel "${JOBS:-2}"
+codesign --verify --deep --strict --verbose "build/$configuration/Orbit.app"
+python3 Scripts/check_macos.py bundle --configuration "$configuration"

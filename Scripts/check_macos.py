@@ -82,9 +82,11 @@ if __name__ == "__main__":
     minimum = (root / ".macos-version").read_text().strip()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=("host", "sdk", "bundle"))
-    check = parser.parse_args().check
+    parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
+    args = parser.parse_args()
+    check = args.check
     if check == "bundle":
-        app = root / "build/Release/Orbit.app"
+        app = root / "build" / args.configuration / "Orbit.app"
         verify_scheme(root)
         verify_bundle(app, minimum)
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
