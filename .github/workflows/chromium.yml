@@ -1,0 +1,69 @@
+name: Update Chromium
+on:
+  schedule:
+    - cron: '23 1,7,13,19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: orbit-chromium-update
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pin: ${{ steps.check.outputs.pin }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check stable Apple Silicon releases
+        id: check
+        shell: bash
+        run: |
+          python3 -B Tests/cef.py
+          python3 Scripts/cef.py update | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! git diff --quiet -- Engine/version.json; then
+            echo "pin=$(base64 -w0 Engine/version.json)" >> "$GITHUB_OUTPUT"
+            echo "version=$(jq -r .cef_version Engine/version.json)" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    needs: check
+    if: needs.check.outputs.pin != ''
+    uses: ./.github/workflows/macos.yml
+    with:
+      engine_pin: ${{ needs.check.outputs.pin }}
+
+  # Only this job can write. It never checks out or executes SDK code.
+  publish:
+    needs: [check, verify]
+    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success' && needs.check.outputs.pin != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Commit only the tested pin if main has not moved
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ needs.check.outputs.pin }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          title="Update Chromium to ${VERSION##*chromium-} (CEF ${VERSION%%+*})"
+          gh api graphql -f repo="$GITHUB_REPOSITORY" -f head="$GITHUB_SHA" \
+            -f title="$title" -f pin="$PIN" -f query='
+              mutation($repo: String!, $head: GitObjectID!, $title: String!, $pin: Base64String!) {
+                createCommitOnBranch(input: {
+                  branch: {repositoryNameWithOwner: $repo, branchName: "main"}
+                  expectedHeadOid: $head
+                  message: {headline: $title}
+                  fileChanges: {additions: [{path: "Engine/version.json", contents: $pin}]}
+                }) { commit { url } }
+              }' --jq '.data.createCommitOnBranch.commit.url' | tee -a "$GITHUB_STEP_SUMMARY"

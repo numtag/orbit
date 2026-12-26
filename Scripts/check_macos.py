@@ -1,5 +1,6 @@
 """Check Orbit's SDK, runtime or built bundle against a single deployment target."""
 import argparse
+import json
 from pathlib import Path
 import plistlib
 import re
@@ -21,6 +22,13 @@ def verify_bundle(app, minimum):
     # CEF itself is a third-party binary. Its own deployment floor is independent.
     cef = frameworks / "Chromium Embedded Framework.framework/Chromium Embedded Framework"
     check_architecture(cef)
+    pin = json.loads((root / "Engine/version.json").read_text())
+    expected = pin["cef_version"].split("+")[0]
+    info = plistlib.loads((cef.parent / "Resources/Info.plist").read_bytes())
+    actual = info["CFBundleShortVersionString"]
+    if version(actual)[:3] != version(expected):
+        sys.exit(f"Expected CEF {expected} in the app, found {actual}. Rebuild before testing.")
+    print(f"Verified bundled CEF {actual}")
     for bundle in [app, *helpers]:
         info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
         if info.get("LSMinimumSystemVersion") != minimum:

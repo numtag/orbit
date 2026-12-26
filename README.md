@@ -2,7 +2,7 @@
 
 A Chromium browser for **Apple Silicon Macs running macOS 27.3 or newer**. Orbit uses Swift and AppKit for the Liquid Glass toolbar, sidebar and Command Bar. The Chromium Embedded Framework (CEF) renders web pages.
 
-[Build from source](#build-from-source-on-your-mac) · [Open in Xcode](#open-in-xcode) · [Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely)
+[Build from source](#build-from-source-on-your-mac) · [Open in Xcode](#open-in-xcode) · [Chromium updates](#chromium-updates) · [Command Bar](#command-bar) · [Reset or uninstall](#reset-orbit-or-remove-it-completely)
 
 **Version 0.4.2** · Use `main` for the latest changes, including the centralized SF Symbols and reload animation. [Archived versions and screenshot workflows](https://github.com/numtag/orbit/tags) preserve earlier snapshots.
 
@@ -26,7 +26,7 @@ The smoke test opens a temporary browser window and closes it automatically. Aft
 open build/Release/Orbit.app
 ```
 
-The first build downloads the pinned arm64 CEF 156.0.35 minimal distribution (Chromium 156.0.8078.149), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally.
+The first build downloads the arm64 CEF minimal distribution pinned in [Engine/version.json](Engine/version.json), checks SHA-256, generates `build/Orbit.xcodeproj`, builds the wrapper and helper apps, then signs the bundle locally.
 
 ### Open in Xcode
 
@@ -43,6 +43,26 @@ Edit the Swift files in [Orbit](Orbit/). Symbol names live in [Commands.swift](O
 ### Application icon
 
 Orbit includes its [Icon Composer project](Resources/Orbit.icon). Xcode compiles the layered icon automatically during the build. To edit it, see [Resources](Resources/README.md).
+
+## Chromium updates
+
+[Update Chromium](https://github.com/numtag/orbit/actions/workflows/chromium.yml) checks the [CEF release index](https://cef-builds.spotifycdn.com/index.json) every six hours on GitHub. It follows the highest stable Chromium version packaged as **macOS arm64 minimal**, including newer CEF builds of the same Chromium version. Chrome releases can precede a compatible CEF package. Beta builds are excluded.
+
+1. A Linux job compares versions numerically. It stops here if Orbit is current.
+2. For a newer release it prepares [Engine/version.json](Engine/version.json) with the archive format and publisher’s SHA-256. The regular macOS workflow verifies the downloaded archive before extraction, builds Orbit, checks the embedded framework version and exercises Chromium with a disposable profile.
+3. A separate job commits just that tested file to `main` if all checks passed and `main` still points at the commit that was tested. Only this job gets write permission. There is no personal token to configure.
+
+A failed test, missing checksum, unavailable runner or concurrent push leaves the existing version in place. The next scheduled run checks again. For an immediate retry, use **Actions → Update Chromium → Run workflow** on `main`. GitHub can delay scheduled runs and may disable them after 60 days of inactivity in public repositories. To pause updates, disable that workflow under Actions.
+
+**To update a local build**, quit Orbit, close Xcode and run these commands from a clean checkout on `main`. Back up your profile before a major upgrade if you may want to go back.
+
+```sh
+git pull --ff-only && JOBS=1 ./Scripts/verify.sh
+```
+
+Launch `build/Release/Orbit.app` after verification succeeds. Replace any older copy you launch from Applications. GitHub only updates the source. Orbit has no background updater and never replaces a running framework. Cached SDKs stay in `.vendor/` in the checkout.
+
+For a read-only comparison run `python3 Scripts/cef.py check`. To try a candidate on a local branch, use `python3 Scripts/cef.py update` followed by `JOBS=1 ./Scripts/verify.sh`. The first command changes the pin only when a newer candidate exists. The build downloads and verifies the archive. Ordinary builds always use the committed or locally selected version.
 
 ## Choose a layout
 
@@ -184,6 +204,6 @@ CI uploads the **Orbit-screenshots** artifact for 14 days. It contains only ligh
 
 ## Scope and safety
 
-This is an early development build. The app uses CEF's sandbox initialization and ad hoc local signing. It has no automatic security updates, notarization, extension support, or extension marketplace. Avoid sensitive browsing. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
+This is an early development build. The app uses CEF's sandbox initialization and ad hoc local signing. Installed copies have no automatic security updates, notarization, extension support or extension marketplace. Avoid sensitive browsing. User-initiated HTTP(S) popups open in tabs without an opener connection. Other popups are blocked.
 
-For CEF upgrades, select a stable macOS arm64 minimal archive from the [CEF index](https://cef-builds.spotifycdn.com/index.json), verify the published checksum and update both version and SHA-256 in `Scripts/cef.sh`. Rebuild and rerun the smoke test. The bundle includes the CEF license and Chromium credits.
+The bundle includes the CEF license and Chromium credits.
