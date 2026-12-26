@@ -11,6 +11,7 @@ final class OrbitApp: NSObject, NSApplicationDelegate {
     private(set) var resetOnExit = false
     weak var lastMain: Browser?
     lazy var settings = SettingsController(app: self)
+    lazy var about = AboutController()
     var active: Browser? { windows.first(where: { $0.window.isMainWindow }) ?? lastMain ?? windows.last }
 
     init(library: Library, smokePort: UInt16?) {

@@ -13,16 +13,35 @@ def version(value):
     return parts + (0,) * (3 - len(parts))
 
 
+def deployment_target(binary):
+    commands = subprocess.check_output(["xcrun", "vtool", "-show-build", binary], text=True)
+    targets = re.findall(r"^\s*minos\s+([\d.]+)", commands, re.MULTILINE)
+    if len(targets) != 1:
+        sys.exit(f"Expected one deployment target for {binary}, found {targets}")
+    return targets[0]
+
+
 def verify_bundle(app, minimum):
     frameworks = app / "Contents/Frameworks"
     helpers = sorted(frameworks.glob("Orbit Helper*.app"))
     if len(helpers) != 5:
         sys.exit(f"Expected five CEF helpers, found {len(helpers)}")
 
-    # CEF itself is a third-party binary. Its own deployment floor is independent.
+    # A future CEF upgrade must not silently raise the minimum for the app.
     cef = frameworks / "Chromium Embedded Framework.framework/Chromium Embedded Framework"
-    check_architecture(cef)
+    for binary in [cef, *sorted((cef.parent / "Libraries").glob("*.dylib"))]:
+        check_architecture(binary)
+        target = deployment_target(binary)
+        if version(target) > version(minimum):
+            sys.exit(f"{binary.name} requires macOS {target}, above Orbit's {minimum} minimum")
+        print(f"{binary.name}: arm64, macOS {target}")
     pin = json.loads((root / "Engine/version.json").read_text())
+    resources = app / "Contents/Resources"
+    if json.loads((resources / "version.json").read_text()) != pin:
+        sys.exit("About Orbit has stale engine metadata")
+    for filename in ("CEF-LICENSE.txt", "CEF-CREDITS.html"):
+        if not (resources / filename).is_file():
+            sys.exit(f"Missing {filename}")
     expected = pin["cef_version"].split("+")[0]
     info = plistlib.loads((cef.parent / "Resources/Info.plist").read_bytes())
     actual = info["CFBundleShortVersionString"]
@@ -35,10 +54,9 @@ def verify_bundle(app, minimum):
             sys.exit(f"{bundle.name} must declare macOS {minimum}")
         binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
         check_architecture(binary)
-        commands = subprocess.check_output(["xcrun", "vtool", "-show-build", binary], text=True)
-        versions = re.findall(r"^\s*minos\s+([\d.]+)", commands, re.MULTILINE)
-        if len(versions) != 1 or version(versions[0]) != version(minimum):
-            sys.exit(f"Expected macOS {minimum} for {binary}, found {versions}")
+        target = deployment_target(binary)
+        if version(target) != version(minimum):
+            sys.exit(f"Expected macOS {minimum} for {binary}, found {target}")
         print(f"{bundle.name}: arm64, macOS {minimum}")
 
 
@@ -52,7 +70,7 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     minimum = (root / ".macos-version").read_text().strip()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("host", "runner", "sdk", "bundle"))
+    parser.add_argument("check", choices=("host", "sdk", "bundle"))
     check = parser.parse_args().check
     if check == "bundle":
         app = root / "build/Release/Orbit.app"
@@ -74,8 +92,5 @@ if __name__ == "__main__":
             sys.exit(f"Orbit needs the macOS {minimum} SDK or newer. Selected SDK: {sdk}.")
     else:
         host = subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()
-        supported = version(host) >= version(minimum)
-        if check == "runner":
-            print(f"can_launch={str(supported).lower()}")
-        elif not supported:
+        if version(host) < version(minimum):
             sys.exit(f"Orbit needs macOS {minimum} or newer to run. This Mac has {host}.")

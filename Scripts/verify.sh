@@ -7,7 +7,7 @@ if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
   exit 1
 fi
 if ! xcodebuild -version || ! xcrun --find swiftc; then
-  echo "Select full Xcode 27.3 or newer and complete its first-launch setup." >&2
+  echo "Select full Xcode 27 or newer and complete its first-launch setup." >&2
   exit 1
 fi
 if ! command -v cmake >/dev/null; then

@@ -24,6 +24,8 @@ extension KeyBinding {
 }
 
 extension OrbitApp {
+    @objc func showAbout() { about.present() }
+
     func refreshMenus() {
         if let active {
             active.installMenus()
@@ -83,7 +85,7 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
             return submenu
         }
         let orbit = menu("Orbit")
-        orbit.addItem(withTitle: "About Orbit", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        item(orbit, "About Orbit", #selector(OrbitApp.showAbout), target: app)
         orbit.addItem(.separator())
         add(.settings, to: orbit)
         let services = NSMenu(title: "Services")

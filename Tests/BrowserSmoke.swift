@@ -1,5 +1,5 @@
 import AppKit
-#if ORBIT_TEST_HOST
+#if ORBIT_SCREENSHOTS
 import UserNotifications
 #endif
 
@@ -52,6 +52,16 @@ extension Browser {
     #endif
 
     private func checkWindows(_ port: UInt16) {
+        let aboutItem = NSApp.mainMenu?.items.first?.submenu?.item(withTitle: "About Orbit")
+        verify(aboutItem?.target === app && aboutItem?.action == #selector(OrbitApp.showAbout))
+        app.showAbout()
+        let about = app.about.window
+        verify(about.isVisible && app.about.hasVersionInfo)
+        app.showAbout()
+        verify(app.about.window === about)
+        about.performClose(nil)
+        verify(!about.isVisible && app.windows.count == 1)
+        print("Verified About Orbit window, embedded engine metadata, and window reuse")
         app.newWindow()
         let second = app.windows.last!
         verify(second !== self && app.windows.count == 2)
@@ -363,16 +373,19 @@ extension Browser {
                 try await capture.save(app.settings.captureWindow, scene: section.lowercased())
             }
             app.settings.captureWindow.close()
-            #if ORBIT_TEST_HOST
-            // Read authorization only on the disposable CI machine. Never request it.
-            let status = await withCheckedContinuation { (continuation: CheckedContinuation<Int, Never>) in
-                UNUserNotificationCenter.current().getNotificationSettings { settings in
-                    continuation.resume(returning: settings.authorizationStatus.rawValue)
+            app.showAbout()
+            try await capture.save(app.about.window, scene: "about")
+            app.about.window.close()
+            if ProcessInfo.processInfo.environment["ORBIT_CI_CAPTURE"] == "1" {
+                // Inspect notification status only on the disposable CI machine.
+                let status = await withCheckedContinuation { (continuation: CheckedContinuation<Int, Never>) in
+                    UNUserNotificationCenter.current().getNotificationSettings { settings in
+                        continuation.resume(returning: settings.authorizationStatus.rawValue)
+                    }
                 }
+                print("macOS notification authorization status \(status)")
+                verify(status == UNAuthorizationStatus.notDetermined.rawValue)
             }
-            print("macOS notification authorization status \(status)")
-            verify(status == UNAuthorizationStatus.notDetermined.rawValue)
-            #endif
             print("ORBIT_CAPTURE_OK")
         } catch {
             NSLog("Orbit capture failed: %@", String(describing: error))

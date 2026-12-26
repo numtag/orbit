@@ -61,7 +61,7 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 build = Path(__file__).resolve().parents[1] / "build"
-app = (build / "UITests" if "--test-host" in sys.argv else build) / "Release/Orbit.app"
+app = build / "Release/Orbit.app"
 binary = app / "Contents/MacOS/Orbit"
 
 
@@ -89,9 +89,9 @@ def run_window(port, marker, **options):
 def launch(port, marker, **options):
     try:
         env = dict(ORBIT_SMOKE_PORT=str(port), **options)
-        if "--test-host" in sys.argv and marker == "ORBIT_CAPTURE_OK":
+        if os.environ.get("GITHUB_ACTIONS") == "true" and marker == "ORBIT_CAPTURE_OK":
             # LaunchServices can bring a window to the foreground for its capture.
-            # This bundle refuses to start without the disposable profile arguments.
+            env['ORBIT_CI_CAPTURE'] = '1'
             folder = Path(options["ORBIT_SMOKE_ROOT"]).parent
             out, err = folder / "stdout.txt", folder / "stderr.txt"
             args = ["open", "-W", "-n", "--stdout", str(out), "--stderr", str(err)]
@@ -110,7 +110,7 @@ def launch(port, marker, **options):
     except subprocess.TimeoutExpired:
         sys.exit(f"Timed out waiting for {marker} and shutdown")
     print(output)
-    if "--test-host" in sys.argv and "Removed isolated Orbit test key" not in output.splitlines():
+    if os.environ.get("GITHUB_ACTIONS") == "true" and "Removed isolated Orbit test key" not in output.splitlines():
         sys.exit("Chromium did not use the isolated Orbit Keychain identity")
     if marker not in output.splitlines():
         sys.exit(f"Missing {marker}. Check the logs and close other instances of Orbit.")

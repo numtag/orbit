@@ -30,12 +30,11 @@ jobs:
           git diff --exit-code --quiet -- Engine/version.json && exit 1
           cat Engine/version.json
       - name: Check macOS host and toolchain
-        id: runtime
         run: |
           sw_vers
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
-          python3 Scripts/check_macos.py runner >> "$GITHUB_OUTPUT"
+          python3 Scripts/check_macos.py host
       - name: Type-check the Chromium bridge
         run: |
           cef=$(Scripts/cef.sh)
@@ -43,26 +42,15 @@ jobs:
       - name: Test commands, library persistence and AppKit controls
         if: success() || failure()
         run: Scripts/test.sh --appkit
-      - name: Build and verify arm64 app and helpers for native tests
-        if: steps.runtime.outputs.can_launch == 'true'
+      - name: Build and verify Orbit and its helpers on macOS 27
         env:
           ORBIT_SCREENSHOTS: "ON"
         run: Scripts/build.sh
-      - name: Build isolated UI test host if the runner is older than the app
-        if: steps.runtime.outputs.can_launch == 'false'
-        run: Tests/build_host.sh
       - name: Exercise Chromium and capture Orbit windows
         id: smoke
         env:
           ORBIT_SCREENSHOTS: "ON"
-          NATIVE_HOST: ${{ steps.runtime.outputs.can_launch }}
-        run: |
-          if [[ "$NATIVE_HOST" == true ]]; then
-            python3 Scripts/smoke.py
-          else
-            echo "::notice::Running the same browser sources in an isolated test bundle on $(sw_vers -productVersion)."
-            python3 Scripts/smoke.py --test-host
-          fi
+        run: python3 Scripts/smoke.py
       - name: Upload Orbit window captures
         if: always() && steps.smoke.outcome != 'skipped' && hashFiles('build/screenshots/orbit-*.png') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -71,6 +59,3 @@ jobs:
           path: build/screenshots/orbit-*.png
           if-no-files-found: error
           retention-days: 14
-      - name: Verify the macOS 27.3 release separately from the test host
-        if: steps.runtime.outputs.can_launch == 'false'
-        run: Scripts/build.sh
