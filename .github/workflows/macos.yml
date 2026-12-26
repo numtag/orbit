@@ -15,8 +15,6 @@ jobs:
   browser:
     runs-on: xcode-27
     timeout-minutes: 35
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +29,12 @@ jobs:
           cat Engine/version.json
       - name: Check macOS host and toolchain
         run: |
+          # Prefer the developer's Xcode version while the runner supplies it.
+          # Otherwise use the xcode-27 image's selected toolchain.
+          if [[ -d /Applications/Xcode_27.3.app/Contents/Developer ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           sw_vers
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
@@ -42,6 +46,14 @@ jobs:
       - name: Test commands, library persistence and AppKit controls
         if: success() || failure()
         run: Scripts/test.sh --appkit
+      - name: Type-check AppKit with the other installed Xcode 27 toolchains
+        run: |
+          selected=$(xcode-select --print-path)
+          for candidate in /Applications/Xcode_27.{0,1,2,3}.app/Contents/Developer; do
+            if [[ -d "$candidate" && ! "$candidate" -ef "$selected" ]]; then
+              DEVELOPER_DIR="$candidate" Scripts/test.sh --typecheck
+            fi
+          done
       - name: Build and verify the normal Release app and all helpers
         run: Scripts/build.sh
       - name: Exercise the Release app with Chromium

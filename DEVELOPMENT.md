@@ -9,6 +9,8 @@ Start with the [source build](README.md#build-from-source-on-your-mac). Open `bu
 3. Change the value back or keep your edit. For heavier icons, change `symbolWeight` from `.light` to `.regular`. Test Compact and Sidebar with **⌃⌘S**, then try both appearances.
 4. **⌘Q** in Orbit closes Chromium cleanly. **⌘B** in Xcode only builds. If Xcode pauses on a blue breakpoint, click it to disable it and use **Continue**.
 
+For a quick compiler check from Terminal, run `./Scripts/test.sh --typecheck`. It checks all of Orbit’s Swift code against AppKit with your selected Xcode and the macOS 27.0 deployment target. It doesn’t download Chromium or open a profile.
+
 ## Where things live
 
 | Edit | Start here |

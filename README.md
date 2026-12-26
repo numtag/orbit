@@ -221,6 +221,9 @@ Live pages keep Chromium’s process isolation and GPU acceleration. Background 
 ## Checks
 
 ```sh
+# Fast Swift and AppKit compiler check, no Chromium download.
+./Scripts/test.sh --typecheck
+# Include the library, version, signing and control tests.
 ./Scripts/test.sh --appkit
 # After building, quit any running Orbit instance first.
 python3 Scripts/smoke.py
@@ -228,7 +231,7 @@ python3 Scripts/smoke.py
 
 The tests cover URL and command parsing, search, shortcut conflicts, suggestions, profile persistence and cleanup, download preservation and legacy import. The AppKit checks type-check the browser and test native glass and symbols. The smoke test uses real Chromium against a temporary loopback server. It exercises navigation, JavaScript, keyboard commands, multiple windows, deferred tabs, the three layouts, Find, zoom and site controls, sleep and wake, bookmarks, private isolation, website dialogs, download cancellation and shutdown.
 
-[Orbit macOS CI](https://github.com/numtag/orbit/actions/workflows/macos.yml) builds and runs both the normal Release app and the Xcode Debug configuration on an Apple Silicon Mac. The checks verify signatures, the generated Run scheme, the icon, embedded version information and licenses, the arm64 architecture and the macOS 27.0 target for Orbit and its five helpers. The CEF framework and its libraries must run on the same minimum OS. [`.macos-version`](.macos-version) sets the deployment target. A CI run exercises the macOS version installed on that runner.
+[Orbit macOS CI](https://github.com/numtag/orbit/actions/workflows/macos.yml) builds and runs both the normal Release app and the Xcode Debug configuration on an Apple Silicon Mac. The checks verify signatures, the generated Run scheme, the icon, embedded version information and licenses, the arm64 architecture and the macOS 27.0 target for Orbit and its five helpers. The CEF framework and its libraries must run on the same minimum OS. [`.macos-version`](.macos-version) sets the deployment target. CI also type-checks the Swift code with the other installed Xcode 27.0 through 27.3 toolchains. Runtime tests exercise the macOS version installed on the runner.
 
 The About tests compare versions numerically, reject malformed manifests and use a loopback server to exercise a real update sheet. Signing tests simulate the certificate picker without using a personal identity.
 
