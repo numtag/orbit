@@ -167,7 +167,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
         measureTask?.cancel()
         handlers.removeAll()
         self.section = section
-        window.title = section
+        window.title = library.profile.isDevelopment ? section + " — Orbit Development" : section
         let body = NSView()
         window.contentView = body
         let grid = NSGridView()
@@ -249,7 +249,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             buildShortcuts(body)
             return
         default:
-            row("Profile", button("Show in Finder") { [weak self] in
+            row(library.profile.isDevelopment ? "Development profile" : "Profile", button("Show in Finder") { [weak self] in
                 if let self { NSWorkspace.shared.activateFileViewerSelecting([self.library.profile.root]) }
             })
             row("", dataStatus)
@@ -260,9 +260,9 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
                 button("Clear Cookies…") { [weak self] in self?.confirm(.cookies) },
                 button("Clear HTTP Cache…") { [weak self] in self?.confirm(.cache) }
             ]))
-            row("Keychain", button("Orbit Safe Storage…") { [weak self] in self?.explainKeychain() })
+            row("Keychain", button("Show Keychain Details…") { [weak self] in self?.explainKeychain() })
             row("Reset", button("Move Profile to Trash and Quit…") { [weak self] in self?.confirm(.reset) })
-            row("", note("Downloads and the Orbit Safe Storage key stay separate. Keep the key if you might restore the profile."))
+            row("", note("Downloads and the Keychain item stay separate. Keep the key if you might restore the profile."))
             measureSize()
         }
         grid.column(at: 0).xPlacement = .trailing
@@ -369,9 +369,10 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
 
     private func explainKeychain() {
         let alert = NSAlert()
-        alert.messageText = "Orbit Safe Storage"
+        let service = library.profile.keychainService
+        alert.messageText = service
         alert.informativeText = """
-        In Keychain Access, select the login keychain and search for “Orbit Safe Storage” with account “Orbit”.
+        In Keychain Access, select the login keychain and search for “\(service)” with account “Orbit”.
 
         Keep this item to read your encrypted site data. Only delete it after quitting Orbit and permanently retiring the profile. Leave Chromium Safe Storage in place for other apps.
         """
@@ -402,8 +403,12 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
 
     private func confirm(_ kind: Cleanup) {
         let alert = NSAlert()
-        alert.messageText = kind.rawValue
+        alert.messageText = kind == .reset && library.profile.isDevelopment
+            ? "Move this Xcode development profile to Trash?" : kind.rawValue
         alert.informativeText = kind.detail
+        if kind == .reset {
+            alert.informativeText += "\n\n" + library.profile.root.path
+        }
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: kind == .reset ? "Move to Trash and Quit" : "Clear").hasDestructiveAction = true
         alert.beginSheetModal(for: window) { [weak self] response in

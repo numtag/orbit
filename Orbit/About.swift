@@ -29,15 +29,17 @@ private struct EngineVersion {
 final class AboutController: NSObject, NSWindowDelegate {
     // OrbitApp creates the controller on the first click and reuses its window.
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 340),
-                                  styleMask: [.titled, .closable, .fullSizeContentView],
-                                  backing: .buffered, defer: false)
+                          styleMask: [.titled, .closable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    private let isDevelopment: Bool
     private let installed: EngineVersion?
     var hasVersionInfo: Bool { installed != nil }
     private let versionText: String
     private var check: Task<Void, Never>?
     private let updateButton = NSButton(title: "Check for Engine Updates…", target: nil, action: nil)
 
-    override init() {
+    init(isDevelopment: Bool) {
+        self.isDevelopment = isDevelopment
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
@@ -75,7 +77,7 @@ final class AboutController: NSObject, NSWindowDelegate {
             icon.heightAnchor.constraint(equalTo: icon.widthAnchor)
         ])
 
-        let title = Design.label("Orbit", 26, .semibold)
+        let title = Design.label(isDevelopment ? "Orbit Development" : "Orbit", 26, .semibold)
         let version = Design.label(versionText, 13, color: .secondaryLabelColor)
         let chromium = Design.label("Chromium \(installed?.chromium ?? "unavailable")", 13)
         let cef = Design.label("CEF \(installed?.cef ?? "unavailable")", 13, color: .secondaryLabelColor)
@@ -134,7 +136,7 @@ final class AboutController: NSObject, NSWindowDelegate {
     }
 
     @objc private func copyInfo() {
-        var text = "Orbit \(versionText)"
+        var text = (isDevelopment ? "Orbit Development " : "Orbit ") + versionText
         if let installed { text += "\nChromium \(installed.chromium)\nCEF \(installed.cef)" }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)

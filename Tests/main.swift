@@ -91,6 +91,47 @@ do {
 precondition(!files.fileExists(atPath: downloads.appendingPathComponent("State").path))
 print("Profile isolation, persistence, cleanup and download preservation checks passed")
 
+// Xcode's Run scheme writes beside the source, even when the path has spaces.
+// This fixture stands in for a checkout. Never open a real development profile.
+let checkout = scratch.appendingPathComponent("Orbit checkout", isDirectory: true)
+let development = ["ORBIT_DEVELOPMENT_ROOT": checkout.path]
+for file in ["Orbit/main.swift", "Engine/version.json", "CMakeLists.txt"] {
+    let url = checkout.appendingPathComponent(file)
+    try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: url)
+}
+let dev = try OrbitProfile(environment: development)
+precondition(dev.root.path == checkout.appendingPathComponent(".orbit-development").path)
+precondition(dev.isDevelopment && dev.smokePort == nil && dev.root != OrbitProfile.standardRoot)
+precondition(dev.keychainService == "Orbit Development Safe Storage")
+precondition(reset.profile.keychainService == "Orbit Safe Storage")
+let devLibrary = try Library(profile: dev) { fatalError("Development profile error: \($0)") }
+devLibrary.toggle(favorite)
+let devAgain = try Library(profile: OrbitProfile(environment: development)) { fatalError("\($0)") }
+precondition(devAgain.bookmarks == [favorite] && reset.bookmarks.isEmpty)
+var testLaunch = development
+testLaunch["ORBIT_SMOKE_PORT"] = "18080"
+testLaunch["ORBIT_SMOKE_ROOT"] = scratch.appendingPathComponent("Test").path
+let testProfile = try OrbitProfile(environment: testLaunch)
+precondition(!testProfile.isDevelopment && testProfile.smokePort == 18080)
+precondition(testProfile.root != dev.root && testProfile.keychainService.hasPrefix("Orbit UI Test "))
+for invalid in [testLaunch, ["ORBIT_SMOKE_PORT": "80"], ["ORBIT_CAPTURE_MODE": "light"],
+                ["ORBIT_DEVELOPMENT_ROOT": ""], ["ORBIT_DEVELOPMENT_ROOT": scratch.path],
+                ["ORBIT_SMOKE_ROOT": checkout.path], ["ORBIT_DEVELOPMENT_ROOT": "."]] {
+    do {
+        _ = try OrbitProfile(environment: invalid)
+        fatalError("Unsafe profile fallback for \(invalid)")
+    } catch is OrbitProfile.LaunchError {}
+}
+try files.moveItem(at: dev.root, to: scratch.appendingPathComponent("RetiredDev"))
+try files.createSymbolicLink(at: dev.root, withDestinationURL: downloads)
+do {
+    _ = try OrbitProfile(environment: development)
+    fatalError("A symlink must not redirect an Xcode launch")
+} catch {}
+precondition(!files.fileExists(atPath: downloads.appendingPathComponent("State").path))
+print("Verified Xcode profile separation, disposable test precedence and invalid launch handling")
+
 for provider in Provider.allCases {
     let query = "C++ Swift & 西 #1"
     guard case .web(let value) = Destination.resolve(provider.bang.uppercased() + "   " + query, provider: .duck),

@@ -48,7 +48,7 @@ orbit_bundle(Orbit Orbit "${ORBIT_IDENTIFIER}" false)
 target_sources(Orbit PRIVATE Orbit/About.swift Engine/version.json)
 set_source_files_properties(Engine/version.json PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 # Xcode compiles the original Icon Composer package and merges icon metadata
-# into the application plist before the post-build ad hoc signature.
+# into the application plist before the post-build signature.
 set(orbit_icon "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Orbit.icon")
 if(NOT EXISTS "${orbit_icon}/icon.json")
   message(FATAL_ERROR "Missing Icon Composer package at Resources/Orbit.icon")
@@ -60,6 +60,9 @@ set_target_properties(Orbit PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APP
 target_link_libraries(Orbit PRIVATE OrbitEngine "-framework UniformTypeIdentifiers")
 set_target_properties(Orbit PROPERTIES
   XCODE_GENERATE_SCHEME YES
+  # Only Xcode's Run action gets a development profile. An app launched
+  # from Finder must never depend on the checkout remaining in place.
+  XCODE_SCHEME_ENVIRONMENT "ORBIT_DEVELOPMENT_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
   XCODE_ATTRIBUTE_SWIFT_VERSION 6.0
   XCODE_ATTRIBUTE_SWIFT_OBJC_BRIDGING_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/Engine/OrbitEngine.h")
 

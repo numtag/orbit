@@ -12,6 +12,9 @@ struct Site: Codable, Equatable {
 
 struct OrbitProfile {
     let root: URL
+    let isDevelopment: Bool
+    let smokePort: UInt16?
+    let keychainService: String
     // Never open 0.4's encrypted stores with the new Orbit key.
     var chromium: URL { root.appendingPathComponent("WebData", isDirectory: true) }
     var state: URL { root.appendingPathComponent("State", isDirectory: true) }
@@ -23,8 +26,42 @@ struct OrbitProfile {
             .appendingPathComponent("Library/com.numtag.orbit", isDirectory: true)
     }
 
-    init(root: URL) throws {
+    enum LaunchError: LocalizedError {
+        case invalidTest, invalidCheckout
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidTest: "Orbit needs an unused, disposable profile and a valid test port."
+            case .invalidCheckout: "Orbit couldn’t locate the development checkout. Run Scripts/build.sh and reopen the generated Xcode project."
+            }
+        }
+    }
+
+    init(environment: [String: String]) throws {
+        // An incomplete test or Xcode launch must never fall back to the real profile.
+        if environment.keys.contains(where: { $0.hasPrefix("ORBIT_SMOKE_") || $0.hasPrefix("ORBIT_CAPTURE_") || $0 == "ORBIT_CI_CAPTURE" }) {
+            guard let port = environment["ORBIT_SMOKE_PORT"].flatMap(UInt16.init), port > 0,
+                  let path = environment["ORBIT_SMOKE_ROOT"], path.hasPrefix("/"),
+                  !FileManager.default.fileExists(atPath: path) else { throw LaunchError.invalidTest }
+            try self.init(root: URL(fileURLWithPath: path, isDirectory: true), smokePort: port)
+        } else if let path = environment["ORBIT_DEVELOPMENT_ROOT"] {
+            let checkout = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+            guard path.hasPrefix("/"), ["CMakeLists.txt", "Orbit/main.swift", "Engine/version.json"].allSatisfy({
+                FileManager.default.fileExists(atPath: checkout.appendingPathComponent($0).path)
+            }) else { throw LaunchError.invalidCheckout }
+            try self.init(root: checkout.appendingPathComponent(".orbit-development", isDirectory: true),
+                          isDevelopment: true)
+        } else {
+            try self.init(root: Self.standardRoot)
+        }
+    }
+
+    init(root: URL, isDevelopment: Bool = false, smokePort: UInt16? = nil) throws {
         self.root = root
+        self.isDevelopment = isDevelopment
+        self.smokePort = smokePort
+        if smokePort != nil { keychainService = "Orbit UI Test " + UUID().uuidString }
+        else { keychainService = isDevelopment ? "Orbit Development Safe Storage" : "Orbit Safe Storage" }
         for directory in [root, state, chromium, chromium.appendingPathComponent("Default")] {
             let manager = FileManager.default
             try manager.createDirectory(at: directory, withIntermediateDirectories: true,

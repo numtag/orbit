@@ -476,7 +476,8 @@ final class Browser: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
 
     func updateContent() {
         guard let tab = current else { return }
-        window.title = tab.isPrivate ? "Private — Orbit" : tab.title + " — Orbit"
+        let appName = library.profile.isDevelopment ? "Orbit Development" : "Orbit"
+        window.title = (tab.isPrivate ? "Private" : tab.title) + " — " + appName
         let error = tab.creationFailed ? "Chromium could not start this tab." : page?.failure
         tab.host?.isHidden = error != nil
         if error != nil || page == nil || !preferences.pages.previewLinks { chrome.previewLink("") }

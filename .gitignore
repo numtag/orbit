@@ -1,4 +1,6 @@
 /build/
 /.vendor/
+/.orbit-development/
+/.signing-identity
 .DS_Store
 xcuserdata/

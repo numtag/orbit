@@ -6,6 +6,7 @@ import plistlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 
 def version(value):
@@ -19,6 +20,16 @@ def deployment_target(binary):
     if len(targets) != 1:
         sys.exit(f"Expected one deployment target for {binary}, found {targets}")
     return targets[0]
+
+
+def verify_scheme(root):
+    scheme = root / "build/Orbit.xcodeproj/xcshareddata/xcschemes/Orbit.xcscheme"
+    variables = ET.parse(scheme).findall("./LaunchAction/EnvironmentVariables/EnvironmentVariable")
+    paths = [item.get("value") for item in variables
+             if item.get("key") == "ORBIT_DEVELOPMENT_ROOT" and item.get("isEnabled") == "YES"]
+    if paths != [str(root)]:
+        sys.exit("Xcode Run must use an isolated development profile in the checkout")
+    print("Verified Xcode Run profile isolation")
 
 
 def verify_bundle(app, minimum):
@@ -74,6 +85,7 @@ if __name__ == "__main__":
     check = parser.parse_args().check
     if check == "bundle":
         app = root / "build/Release/Orbit.app"
+        verify_scheme(root)
         verify_bundle(app, minimum)
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         resources = app / "Contents/Resources"
