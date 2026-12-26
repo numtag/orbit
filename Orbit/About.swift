@@ -21,7 +21,9 @@ final class AboutController: NSObject, NSWindowDelegate {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-        versionText = "Version \(version) (\(build)) · Apple Silicon"
+        let channel = bundle.object(forInfoDictionaryKey: "OrbitChannel") as? String ?? ""
+        let release = channel.isEmpty ? version : version + " " + channel
+        versionText = "Version \(release) (\(build)) · Apple Silicon"
         installed = bundle.url(forResource: "version", withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap { EngineVersion(data: $0) }
@@ -96,6 +98,7 @@ final class AboutController: NSObject, NSWindowDelegate {
     @objc private func showMore(_ sender: NSButton) {
         let menu = NSMenu()
         menu.addItem(withTitle: "Copy Version Info", action: #selector(copyInfo), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Diagnostics…", action: #selector(showDiagnostics), keyEquivalent: "").target = self
         menu.addItem(.separator())
         func link(_ title: String, _ url: URL?) {
             guard let url else { return }
@@ -113,11 +116,45 @@ final class AboutController: NSObject, NSWindowDelegate {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }
 
-    @objc private func copyInfo() {
+    private var versionInfo: String {
         var text = (isDevelopment ? "Orbit Development " : "Orbit ") + versionText
         if let installed { text += "\nChromium \(installed.chromium)\nCEF \(installed.cef)" }
+        return text
+    }
+
+    private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc private func copyInfo() { copy(versionInfo) }
+
+    // Keep this list explicit. No paths, environment, credentials or browsing data.
+    var diagnostics: String {
+        let system = ProcessInfo.processInfo
+        let os = system.operatingSystemVersion
+        let ram = system.physicalMemory / (1024 * 1024 * 1024)
+        let minimum = Bundle.main.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String ?? "—"
+        let profile = isDevelopment ? "Xcode development" : "Regular"
+        return """
+        \(versionInfo)
+        macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · arm64 · \(ram) GiB RAM
+        Minimum macOS \(minimum)
+        Profile · \(profile)
+        Reduce Motion · \(Design.allowsMotion ? "Off" : "On")
+        """
+    }
+
+    @objc func showDiagnostics() {
+        let report = diagnostics
+        let sheet = NSAlert()
+        sheet.messageText = "Orbit Diagnostics"
+        sheet.informativeText = report + "\n\nCopy only the details above. Nothing is sent."
+        sheet.addButton(withTitle: "Done")
+        sheet.addButton(withTitle: "Copy Diagnostics")
+        sheet.beginSheetModal(for: window) { [weak self] choice in
+            if choice == .alertSecondButtonReturn { self?.copy(report) }
+        }
     }
 
     // User-initiated, read-only check. Source builds must still be rebuilt locally.

@@ -50,7 +50,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
     var captureWindow: NSWindow { window }
     #endif
     private let toolbar = NSToolbar(identifier: "Orbit.Settings")
-    private let sections = [
+    private var sections = [
         ("General", OrbitIcons.settings), ("Appearance", OrbitIcons.appearance),
         ("Tabs", OrbitIcons.allTabs), ("Websites", OrbitIcons.website), ("Pages", OrbitIcons.pages),
         ("Shortcuts", OrbitIcons.shortcuts), ("Data", OrbitIcons.data)
@@ -67,6 +67,10 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
     init(app: OrbitApp) {
         self.app = app
         super.init()
+        if app.library.profile.isDevelopment {
+            sections.append(("Playground", OrbitIcons.playground))
+            window.setContentSize(NSSize(width: 720, height: 450))
+        }
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.delegate = self
@@ -80,6 +84,7 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
 
     func present(_ name: String? = nil) {
         let target = name ?? section
+        guard sections.contains(where: { $0.0 == target }) else { return }
         toolbar.selectedItemIdentifier = ToolbarID(target)
         build(target)
         window.makeKeyAndOrderFront(nil)
@@ -245,6 +250,11 @@ final class SettingsController: NSObject, NSToolbarDelegate, NSWindowDelegate {
             row("Keyboard", toggle("Use Tab to focus links", \.pages.tabToLinks))
             row("", note("These settings apply to new and reawakened pages. Restricting storage, fonts or graphics may affect some sites."))
             row("Link preview", toggle("Show the address when hovering over a link", \.pages.previewLinks))
+        case "Playground":
+            guard library.profile.isDevelopment else { return }
+            let checkout = library.profile.root.deletingLastPathComponent()
+            Playground(checkout: checkout).fill(body)
+            return
         case "Shortcuts":
             buildShortcuts(body)
             return

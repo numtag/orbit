@@ -9,6 +9,20 @@ import sys
 import xml.etree.ElementTree as ET
 
 
+def metadata(root):
+    cmake = (root / "CMakeLists.txt").read_text()
+
+    def field(pattern):
+        match = re.search(pattern, cmake, re.M)
+        if not match:
+            raise ValueError("Check the version, build and channel in CMakeLists.txt.")
+        return match[1]
+
+    return (field(r"^project\(Orbit VERSION ([0-9]+(?:\.[0-9]+){1,2}) LANGUAGES "),
+            field(r"^set\(ORBIT_BUILD ([1-9][0-9]*)\)$"),
+            field(r'^set\(ORBIT_CHANNEL "([A-Za-z0-9 ]*)"\)$'))
+
+
 def version(value):
     parts = tuple(int(part) for part in value.split("."))
     return parts + (0,) * (3 - len(parts))
@@ -59,8 +73,11 @@ def verify_bundle(app, minimum):
     if version(actual)[:3] != version(expected):
         sys.exit(f"Expected CEF {expected} in the app, found {actual}. Rebuild before testing.")
     print(f"Verified bundled CEF {actual}")
+    number, build, channel = metadata(root)
     for bundle in [app, *helpers]:
         info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+        if (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"), info.get("OrbitChannel")) != (number, build, channel):
+            sys.exit(f"Stale version information for {bundle.name}. Regenerate the project.")
         if info.get("LSMinimumSystemVersion") != minimum:
             sys.exit(f"{bundle.name} must declare macOS {minimum}")
         binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
@@ -89,6 +106,7 @@ if __name__ == "__main__":
         app = root / "build" / args.configuration / "Orbit.app"
         verify_scheme(root)
         verify_bundle(app, minimum)
+        print("Verified release metadata for app and helpers", *metadata(root))
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         resources = app / "Contents/Resources"
         catalog = resources / "Assets.car"

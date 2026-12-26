@@ -4,7 +4,10 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/.macos-version" ORBIT_MINIMUM_MACOS LI
 set(ORBIT_IDENTIFIER com.numtag.orbit)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "${ORBIT_MINIMUM_MACOS}" CACHE STRING "Orbit minimum macOS" FORCE)
 set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Orbit architecture" FORCE)
+# Release metadata for the app and all five helper bundles.
 project(Orbit VERSION 0.5 LANGUAGES C CXX Swift)
+set(ORBIT_BUILD 8)
+set(ORBIT_CHANNEL "Dev 1")
 if(NOT APPLE OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
   message(FATAL_ERROR "Use Scripts/build.sh on macOS")
 endif()
@@ -45,7 +48,7 @@ add_executable(Orbit MACOSX_BUNDLE Orbit/main.swift Orbit/Address.swift Orbit/Li
   Orbit/Application.swift Orbit/Browser.swift Orbit/Chrome.swift Orbit/Design.swift Orbit/Menus.swift
   Orbit/Commands.swift Orbit/CommandBar.swift Orbit/Settings.swift Orbit/Tabs.swift Tests/BrowserSmoke.swift)
 orbit_bundle(Orbit Orbit "${ORBIT_IDENTIFIER}" false)
-target_sources(Orbit PRIVATE Orbit/About.swift Orbit/EngineVersion.swift Engine/version.json)
+target_sources(Orbit PRIVATE Orbit/About.swift Orbit/Playground.swift Orbit/EngineVersion.swift Engine/version.json)
 set_source_files_properties(Engine/version.json PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 # Xcode compiles the original Icon Composer package and merges icon metadata
 # into the application plist before the post-build signature.

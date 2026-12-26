@@ -19,6 +19,32 @@ extension Browser {
     }
 
     #if ORBIT_SCREENSHOTS
+    private func checkPlayground() {
+        app.settings.present("Playground")
+        verify(!app.settings.captureWindow.isVisible)
+        verify(app.settings.captureWindow.toolbar?.items.contains { $0.itemIdentifier == ToolbarID("Playground") } == false)
+        let folder = library.profile.root.appendingPathComponent("Demo checkout/.orbit-development", isDirectory: true)
+        do {
+            let profile = try OrbitProfile(root: folder, isDevelopment: true)
+            let developer = OrbitApp(library: try Library(profile: profile) { _ in fatalError() }, smokePort: nil)
+            developer.showPlayground()
+            let panel = developer.settings.captureWindow
+            verify(panel.title == "Playground — Orbit Development")
+            verify(panel.toolbar?.selectedItemIdentifier == ToolbarID("Playground"))
+            let playground = panel.contentView?.subviews.compactMap { $0 as? Playground }.first
+            verify(playground?.checkControls() == true)
+            let example = URL(fileURLWithPath: "/tmp/Dev's Mac")
+            verify(Playground.terminalCommand(in: example, command: "git status") == "cd '/tmp/Dev'\\''s Mac' && git status")
+            verify(developer.about.diagnostics.contains("Xcode development"))
+            verify(!developer.about.diagnostics.contains(folder.path))
+            developer.settings.present("General")
+            verify(panel.title.hasPrefix("General"))
+            panel.close()
+            window.makeKeyAndOrderFront(nil)
+            print("Verified development-only Playground, all four pages, design preview and quoted commands")
+        } catch { verify(false) }
+    }
+
     private func checkShortcutRecorder() {
         func pinRecorder(in view: NSView) -> NSButton? {
             if view.identifier?.rawValue == "shortcut.pin" { return view as? NSButton }
@@ -102,6 +128,10 @@ extension Browser {
         let local = URL(string: "http://127.0.0.1:\(port)/engine")!
         let controller = AboutController(isDevelopment: true, manifestURL: local)
         controller.present()
+        controller.showDiagnostics()
+        await waitForUI { controller.window.attachedSheet != nil }
+        controller.window.endSheet(controller.window.attachedSheet!, returnCode: .alertFirstButtonReturn)
+        await waitForUI { controller.window.attachedSheet == nil }
         controller.updateButton.performClick(nil)
         verify(!controller.updateButton.isEnabled)
         await waitForUI { controller.window.attachedSheet != nil }
@@ -122,6 +152,7 @@ extension Browser {
             checkWindows(port)
             await checkEngineUpdate(port)
             #if ORBIT_SCREENSHOTS
+            checkPlayground()
             checkShortcutRecorder()
             #endif
             exerciseLayouts(port)

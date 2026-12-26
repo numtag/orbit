@@ -25,6 +25,7 @@ extension KeyBinding {
 
 extension OrbitApp {
     @objc func showAbout() { about.present() }
+    @objc func showPlayground() { settings.present("Playground") }
 
     func refreshMenus() {
         if let active {
@@ -88,6 +89,9 @@ extension Browser: NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation
         item(orbit, "About Orbit", #selector(OrbitApp.showAbout), target: app)
         orbit.addItem(.separator())
         add(.settings, to: orbit)
+        if library.profile.isDevelopment {
+            item(orbit, "Developer Playground…", #selector(OrbitApp.showPlayground), target: app)
+        }
         let services = NSMenu(title: "Services")
         orbit.addItem(withTitle: "Services", action: nil, keyEquivalent: "").submenu = services
         NSApp.servicesMenu = services

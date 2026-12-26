@@ -12,7 +12,7 @@ struct AppKitChecks {
         let controls = [OrbitIcons.workspace, OrbitIcons.stop, OrbitIcons.pinned, OrbitIcons.muted,
                         OrbitIcons.asleep, OrbitIcons.loading, OrbitIcons.blank, OrbitIcons.website,
                         OrbitIcons.insecure, OrbitIcons.privateMode, OrbitIcons.more, OrbitIcons.appearance,
-                        OrbitIcons.pages, OrbitIcons.shortcuts, OrbitIcons.data]
+                        OrbitIcons.pages, OrbitIcons.shortcuts, OrbitIcons.data, OrbitIcons.playground]
         for symbol in controls {
             precondition(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil,
                          "Missing SF Symbol \(symbol)")

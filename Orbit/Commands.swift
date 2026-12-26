@@ -55,6 +55,7 @@ enum OrbitIcons {
     static let pages = "textformat.size"
     static let shortcuts = "keyboard"
     static let data = "internaldrive"
+    static let playground = "hammer"
 }
 
 enum Provider: String, CaseIterable, Codable {
