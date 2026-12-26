@@ -2,6 +2,61 @@
 
 Start with the [source build](README.md#build-from-source-on-your-mac). Open `build/Orbit.xcodeproj`, select **Orbit → My Mac** and press **⌘R**. In **Orbit → About Orbit**, look for **Orbit Development**. If you see only **Orbit**, quit and regenerate the project before trying a reset or working with test data.
 
+## Dev 1 · Your Playground
+
+Start with one edit and a way to undo it. In the generated Xcode scheme press ⌘R, then **Orbit → Developer Playground…** or **Settings → Playground**. Finder launches use the regular browser and omit this tab. This is a development profile switch, not an account restriction. Anyone building the public source can use their own checkout. No source edits or playground settings are saved by the preview.
+
+| Page | Try this |
+| --- | --- |
+| Design | Choose Switch to top bar. Try `menubar.rectangle` and `rectangle.topthird.inset.filled`. Try a different weight and replay the symbol at 1.5×. Reset restores the compiled defaults. |
+| Source | Pick SF Symbols & commands and open the file in its default editor. You can also use ⇧⌘O in Xcode. The note identifies the declaration or function to search for. |
+| Tools | Pick a task and copy the command. It includes a quoted `cd` to the checkout. Review it in Terminal before pressing Return. Avoid sharing the local path. |
+| Release | Practice with a local Git remote. Follow [the release checklist](RELEASING.md) when you want to push your own change. |
+
+**Orbit → About Orbit → … → Diagnostics…** shows a report you can review before copying. It includes versions, physical RAM, profile type and Reduce Motion. It excludes paths, browsing data and signing identity. No report is uploaded. A normal launch and Xcode have separate website data and Keychain services.
+
+### Choose a tool
+
+Run commands from the checkout. A zero exit status means success. Use `echo $?` immediately after a command to check its status.
+
+| Command | What it does |
+| --- | --- |
+| `./Scripts/doctor.sh` | Checks the Mac, SDK, CMake, build metadata, local CEF header, signing setting, existing Run scheme and Git branch. No engine download. |
+| `./Scripts/test.sh --typecheck` | Fast Swift compiler pass. Catches bad names or types without a full engine build. |
+| `./Scripts/test.sh --appkit` | Adds the logic, maintenance and native AppKit tests. |
+| `JOBS=1 ./Scripts/verify.sh` | Builds Release, verifies app and helpers and runs the browser with a disposable profile. |
+| `./Scripts/update.sh --check` | Reads the public tested engine manifest on main and compares it with this checkout. |
+| `./Scripts/update.sh` | Tests a newer manifest locally, or verifies the current build. Defaults to one build job. |
+| `./Scripts/clean.sh` | Previews removal of the entire generated build folder. Add `--include-sdk` for the downloaded SDK cache too. |
+| `./Scripts/release.sh --rehearse` | Demonstrates a real commit, local push and tag in disposable repositories. |
+| `./Scripts/release.sh` | Checks the local release candidate. Does not publish. |
+
+**Cleaning.** Quit Orbit and Xcode. Inspect the preview and move any hand-written files and screenshots you want to keep out of `build/`. Only after reviewing, use `./Scripts/clean.sh --apply` or `./Scripts/clean.sh --include-sdk --apply`. These move whole folders to Trash, including custom contents and the generated Xcode project. Rebuild to recreate the project. Removing the SDK requires downloading it again. The tools leave `.orbit-development/`, signing preferences, Apple-managed caches, Downloads and Keychain alone. Interrupted tools can leave ignored temporary `.orbit-practice-*` or `.orbit-clean-*` folders at the checkout root.
+
+### A practical week in Xcode
+
+1. **Change one constant.** Use Design to copy a replacement declaration, find the existing line, and replace it once. `static let` is a named constant shared by the type. Rebuild to see the change outside the preview.
+2. **Follow an event.** Set a breakpoint in `Browser.perform(_:)` in Menus.swift. Press ⌘K. Check `action` in the debugger, step into `searchCommands()`, and continue. A breakpoint pauses Chromium’s main thread too.
+3. **Trace a tab.** Read `createTab`, `select`, then `navigate`. Compare a background tab’s `page` before and after selection. A Swift optional such as `OrbitPage?` can contain a value or be nil.
+4. **Add a real action on an experiment branch.** For example, add a `copyurl` case to Action, a title, a symbol and a handler in `perform(_:)`. Use `canPerform` to disable it without a web address. Copy an HTTP(S) URL using NSPasteboard only on explicit request. Add it to the Edit menu. Add a `Destination.resolve` test in Tests/main.swift for `/copyurl`. Verify normal, blank and private tabs. Check shortcut conflicts before assigning a default.
+5. **Learn the bridge boundary.** Swift owns views and interactions. OrbitEngine.h declares the API. OrbitEngine.mm converts CEF callbacks to Swift-facing events. Helper.cc starts Chromium subprocesses. Start with an existing callback like `progress`. Keep work on that callback small.
+6. **Benchmark one change.** Use the same power mode, window size and local development profile. Close other browsers. Run Speedometer 3.1 three times per revision and record the median and spread. Compare Activity Monitor memory pressure and the Orbit helper processes with the same tabs opened. A single score cannot isolate the effect of a code change.
+7. **Rehearse a release.** Practice locally first. Then review the diff and push an experiment branch yourself. The release guide covers tags and publishing separately.
+
+### Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| Invalid redeclaration of OrbitIcons | Search the project with ⇧⌘F for `enum OrbitIcons`. Keep one declaration in Commands.swift. Replace the constant inside it. |
+| No member such as allTabs | Check spelling and resolve duplicate declarations first. Start with the first red issue in ⌘5. |
+| Window appears frozen | If Xcode says Paused, inspect the stop reason. Continue a breakpoint with ⌃⌘Y. For a crash, record the first failing frame and message. For a running hang, pause and inspect the main thread. |
+| Repeated Keychain prompt | Check the requesting service. Rerun doctor. Use `./Scripts/sign.sh --configure` with an Apple Development certificate if available. Never delete a key still used by a profile. |
+| Missing Playground | Check About for Orbit Development. Close Xcode, regenerate with `JOBS=1 ./Scripts/build.sh` and open the generated scheme. Launching from Finder uses the regular profile. |
+| Old build number, missing file or moved checkout | Quit Xcode, regenerate the project, then reopen. Use the cleanup preview for a stale CMake cache. |
+| CEF checksum or header mismatch | Stop the build. Recheck the manifest and download. Never skip the digest check. |
+| CI waiting for a runner | The push already happened. Check the commit on GitHub. Cancel and retry a long queue instead of pushing the same change repeatedly. |
+| Push rejected | Check `git status -sb`, remote and authentication. Fetch first, inspect the remote changes and resolve any conflict on your branch. Avoid a force push. |
+
 ## One small change
 
 1. In Xcode, use **⇧⌘O** to open [Design.swift](Orbit/Design.swift). Search for `reloadSpeed`. Change `2.5` to `1.5` for a slower turn.
@@ -15,6 +70,9 @@ For a quick compiler check from Terminal, run `./Scripts/test.sh --typecheck`. I
 
 | Edit | Start here |
 | --- | --- |
+| Developer preview and workflow shortcuts | [Playground.swift](Orbit/Playground.swift) |
+| Startup, profile selection and shutdown | [main.swift](Orbit/main.swift) |
+| Input parsing and web address validation | [Address.swift](Orbit/Address.swift) |
 | Symbol names, slash commands, keyboard shortcuts, tab sizing algorithm | [Commands.swift](Orbit/Commands.swift) |
 | Symbol weight, glass dimensions and animation timings | [Design.swift](Orbit/Design.swift) |
 | URL field, reload effect, progress and suggestions | [CommandBar.swift](Orbit/CommandBar.swift) |
@@ -56,17 +114,16 @@ Substitute your actual file and message. Review the staged diff before committin
 
 ## Try a tested Chromium update
 
-**About Orbit → Check for Engine Updates…** compares your build with the tested pin on `main`. GitHub’s scheduled updater writes to `main` only. On a clean 0.5 checkout, close Xcode, quit Orbit and check that `git status --short` prints nothing before using these commands.
+About checks GitHub’s main branch on demand. The scheduled updater writes only to main. A preview build can test the same engine separately. Quit Orbit, close Xcode, and start from a clean Git clone.
 
 ```sh
 git switch -c experiment/engine
-git fetch origin main
-git restore --source=FETCH_HEAD -- Engine/version.json
+./Scripts/update.sh --check
+./Scripts/update.sh
 git diff -- Engine/version.json
-JOBS=1 ./Scripts/verify.sh
 ```
 
-This copies only the pinned manifest from the fetched revision. It leaves the AppKit code at 0.5. A newer CEF API may still need bridge changes. If verification fails, read the first failing step and keep the working engine until the problem is fixed. To discard just this experiment’s uncommitted manifest edit, use `git restore -- Engine/version.json`, then rebuild.
+The updater reads only the public main manifest, refuses a downgrade and checks for local edits to the pin before replacing it. Only the manifest changes in tracked source. Verification still checks the SDK against SHA-256. If the build fails, the tool restores the old manifest unless you changed it during the build. Run `JOBS=1 ./Scripts/verify.sh` again before launching a generated app. Generated outputs and cached SDKs are separate from the manifest. After a hard stop check `git diff -- Engine/version.json` before rebuilding. No commit, push or installed app replacement happens automatically.
 
 ## Keeping the checkout disposable
 
